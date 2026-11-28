@@ -122,7 +122,7 @@ Strengths and weaknesses
 ------------------------
 
 Each of the projects we compare here has its own strengths and weaknesses.
-We do not aim for a completely exhaustive discussion, but instead focus on the following aspects: *scale*, *solution quality*, *project activity*, *ease of use*, and *ease of modification*.
+We do not aim for a completely exhaustive discussion, but instead focus on the following aspects: *scale*, *solution quality*, *project activity*, *ease of use*, *ease of modification*, and *hardware requirements*.
 The following table provides a balanced overview of each project.
 We discuss our reasoning further below.
 
@@ -152,7 +152,7 @@ We discuss our reasoning further below.
      - ⭐⭐⭐
      - ⭐⭐
      - ⭐⭐
-     - ⭐⭐⭐
+     - ⭐⭐
    * - Ease of use
      - ⭐⭐⭐
      - ⭐⭐⭐
@@ -164,6 +164,12 @@ We discuss our reasoning further below.
      - ⭐⭐
      - ⭐⭐
      - ⭐
+     - ⭐
+   * - Hardware requirements
+     - ⭐⭐⭐
+     - ⭐⭐
+     - ⭐⭐⭐
+     - ⭐⭐⭐
      - ⭐
 
 
@@ -206,7 +212,7 @@ Ease of use
 We define *ease of use* by how easy it is to define and solve a vehicle routing problem using the software.
 PyVRP is straightforward to use, with clear examples, documentation, and a high-level modelling interface via its :class:`~pyvrp.Model.Model`.
 VROOM similarly provides clear examples and API documentation.
-cuOpt offers a Python API for routing, but requires an NVIDIA GPU with CUDA.
+cuOpt provides documentation and examples, but its Python API requires specifying the problem as raw arrays and matrices.
 jsprit provides documentation in their repository, but those are nearly a decade old and only contain code snippets, not complete examples.
 
 Finally, OR-Tools offers significant documentation, lots of examples, and an active discussion forum.
@@ -226,3 +232,15 @@ Finally, PyVRP implements both C++ and Python components.
 Extending PyVRP requires a solid understanding of both languages.
 Additionally, PyVRP uses various concepts from the operational research literature to speed up its local search component, most notably in its :term:`concatenation schemes <Concatenation scheme>` and :term:`route segments <Route segment>`.
 Some prior familiarity with the relevant literature is very helpful in getting up to speed quickly.
+
+
+Hardware requirements
+^^^^^^^^^^^^^^^^^^^^^
+
+We define *hardware requirements* as the hardware needed to run the solver.
+PyVRP, VROOM, jsprit, and OR-Tools all run on a regular CPU, and thus work on essentially any machine.
+PyVRP, jsprit, and OR-Tools perform well on a single CPU core, which makes them well suited for running many scenarios in parallel.
+VROOM runs several independent searches in parallel (four threads by default), and with fewer threads each search gets a smaller share of the time limit, so it benefits from a machine with multiple cores.
+
+Finally, cuOpt requires dedicated hardware (an NVIDIA GPU) to run.
+Such hardware is not available on most machines and is more expensive to rent in the cloud, which makes cuOpt considerably harder to deploy than the other solvers.
