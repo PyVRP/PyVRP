@@ -1,6 +1,6 @@
 import numpy as np
+import pytest
 from numpy.testing import assert_, assert_equal, assert_raises
-from pytest import mark
 
 from pyvrp import (
     Activity,
@@ -13,6 +13,8 @@ from pyvrp import (
 )
 from pyvrp.search import NeighbourhoodParams, compute_neighbours
 
+_INT_MAX = np.iinfo(np.int64).max
+
 
 def test_neighbourhood_params_raises_for_empty_neighbourhoods():
     """
@@ -23,7 +25,7 @@ def test_neighbourhood_params_raises_for_empty_neighbourhoods():
 
 
 # fmt: off
-@mark.parametrize(
+@pytest.mark.parametrize(
     (
         "weight_wait_time",
         "num_neighbours",
@@ -110,6 +112,32 @@ def test_more_neighbours_than_instance_size(rc208):
 
     for neighb in neighbours.values():
         assert_equal(len(neighb), rc208.num_clients - 1)
+
+
+def test_proximity_with_large_durations(small_cvrp):
+    """
+    Tests that proximity handles overflow in arrival and underflow in waiting.
+    """
+    # Between clients, the old calculation computed 0 - _INT_MAX - _INT_MAX,
+    # which underflows. Actual waiting is zero.
+    durations = np.full_like(small_cvrp.duration_matrix(0), _INT_MAX)
+    np.fill_diagonal(durations, 0)
+
+    # C0's earliest arrival anywhere is at _INT_MAX + _INT_MAX: that's
+    # infeasible and overflows.
+    clients = small_cvrp.clients()
+    clients[0] = Client(clients[0].location, [0], tw_early=_INT_MAX)
+
+    data = small_cvrp.replace(clients=clients, duration_matrices=[durations])
+    params = NeighbourhoodParams(2, 1, symmetric_proximity=False)
+
+    # With zero waiting and no duration costs, other clients still choose
+    # their closest neighbour by distance, just as in the original instance.
+    expected = compute_neighbours(small_cvrp, params)
+
+    # All outgoing arcs from C0 tie in cost, so C1 wins by index.
+    expected[Activity("C0")] = [Activity("C1")]
+    assert_equal(compute_neighbours(data, params), expected)
 
 
 def test_proximity_with_prizes(prize_collecting):
@@ -243,14 +271,23 @@ def test_shipments_exclude_either_activity_in_neighbourhood(small_shipments):
         assert_equal(len(neighbourhood), 2 * small_shipments.num_shipments - 2)
 
 
-def test_shipment_proximity_uses_pickup_and_delivery():
+@pytest.mark.parametrize(
+    ("symmetric_proximity", "expected"),
+    [
+        (False, Activity("C0")),
+        (True, Activity("C1")),
+    ],
+)
+def test_shipment_proximity_uses_pickup_and_delivery(
+    symmetric_proximity: bool, expected: Activity
+):
     """
     Tests that shipment proximity considers both pickup and delivery.
     """
     distances = np.full((5, 5), 100, dtype=int)
     np.fill_diagonal(distances, 0)
-    distances[3, 1] = distances[1, 3] = 10  # pickup closest to C0
-    distances[4, 2] = distances[2, 4] = 1  # delivery closest to C1
+    distances[3, 1] = 10  # pickup -> C0
+    distances[2, 4] = 1  # C1 -> delivery
 
     data = ProblemData(
         locations=[Location(idx, 0) for idx in range(5)],
@@ -262,12 +299,17 @@ def test_shipment_proximity_uses_pickup_and_delivery():
         shipments=[Shipment(3, 4)],
     )
 
-    # Shipment 0's pickup is closest to C0, but its delivery is even closer to
-    # C1. With one neighbour, the neighbour is therefore C1 rather than C0.
-    params = NeighbourhoodParams(0, num_neighbours=1)
-    neighbours = compute_neighbours(data, params)
+    params = NeighbourhoodParams(
+        0,
+        num_neighbours=1,
+        symmetric_proximity=symmetric_proximity,
+    )
 
-    assert_equal(neighbours[Activity("L0")], [Activity("C1")])
+    # C1 to U0 is close, but that only matters with symmetric proximities
+    # because otherwise the arc is not considered for L0's neighbourhood.
+    neighbours = compute_neighbours(data, params)
+    assert_equal(neighbours[Activity("L0")], [expected])
+    assert_equal(neighbours[Activity("C1")], [Activity("U0")])
 
 
 def test_mixed_client_shipments(small_shipments):
