@@ -14,6 +14,7 @@ Feature comparison
    That approach offers tremendous flexibility, at the cost of (significant) implementation work.
 
 .. list-table::
+   :widths: 20 20 20 20 20
    :header-rows: 1
 
    * - Feature
@@ -30,7 +31,7 @@ Feature comparison
      - ✅ (multiple)
      - ✅ (multiple)
      - ✅ (multiple)
-     - ✅ (single)
+     - ✅
    * - Heterogeneous fleet
      - ✅
      - ✅
@@ -45,7 +46,7 @@ Feature comparison
      - ✅
      - ✅
      - ✅
-     - ⚠️ (not mixed with other visits)
+     - ⚠️ (not mixed with clients)
    * - Multiple depots
      - ✅
      - ✅
@@ -56,7 +57,7 @@ Feature comparison
      - ✅
      - ✅
      - ✅
-   * - EU and US hours-of-service regulations
+   * - EU and US break regulations
      - ✅ (enterprise)
      - ❌
      - ❌
@@ -96,12 +97,12 @@ Feature comparison
      - ✅
      - ✅
      - ✅
-   * - Fairness (load balancing, duration balancing)
+   * - Balancing (fairness)
      - ✅ (enterprise)
      - ❌
      - ❌
-     - ⚠️ (only stops and service time)
-   * - Clustering (compact routes)
+     - ⚠️ (only # visits and service time)
+   * - Soft clustering (compact routes)
      - ✅ (enterprise)
      - ❌
      - ❌
@@ -152,7 +153,7 @@ We discuss our reasoning further below.
      - ⭐⭐⭐
      - ⭐⭐
      - ⭐⭐
-     - ⭐⭐
+     - ⭐⭐⭐
    * - Ease of use
      - ⭐⭐⭐
      - ⭐⭐⭐
@@ -200,7 +201,7 @@ Project activity
 ^^^^^^^^^^^^^^^^
 
 We define *project activity* based on the project's issue tracker, discussion, and development activity.
-PyVRP is under active development, but is still fairly new, and has a relatively small user and developer community.
+PyVRP is almost five years old and under active development, but has a relatively small user and developer community.
 Both VROOM and OR-Tools are large, established projects, with active user and developer communities, although OR-Tools' routing components have not seen much feature development in recent years.
 cuOpt is developed by NVIDIA and has seen frequent commits since it was open-sourced in 2025, although much of that work targets its linear and mixed-integer programming solvers rather than routing.
 Finally, jsprit saw little activity for several years, but development picked up again in 2026.
@@ -242,5 +243,5 @@ PyVRP, VROOM, jsprit, and OR-Tools all run on a regular CPU, and thus work on es
 PyVRP, jsprit, and OR-Tools perform well on a single CPU core, which makes them well suited for running many scenarios in parallel.
 VROOM runs several independent searches in parallel (four threads by default), and with fewer threads each search gets a smaller share of the time limit, so it benefits from a machine with multiple cores.
 
-Finally, cuOpt requires dedicated hardware (an NVIDIA GPU) to run.
-Such hardware is not available on most machines and is more expensive to rent in the cloud, which makes cuOpt considerably harder to deploy than the other solvers.
+Finally, cuOpt requires specialised hardware (specific types of NVIDIA GPUs) to run.
+Such hardware is not available on most machines and more expensive to rent in the cloud, which makes cuOpt harder and more expensive to deploy than the other solvers.
