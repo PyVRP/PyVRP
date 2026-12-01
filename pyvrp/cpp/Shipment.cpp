@@ -13,10 +13,10 @@ namespace
 // https://stackoverflow.com/a/252802/4316405 (modified to use new instead of
 // malloc). We do all this so we can use C-style strings, rather than C++'s
 // std::string, which are much larger objects.
-static char *duplicate(char const *src)
+static std::unique_ptr<char[]> duplicate(char const *src)
 {
-    char *dst = new char[std::strlen(src) + 1];  // space for src + null
-    std::strcpy(dst, src);
+    auto dst = std::make_unique<char[]>(std::strlen(src) + 1);
+    std::strcpy(dst.get(), src);
     return dst;
 }
 
@@ -97,19 +97,8 @@ Shipment::Shipment(Shipment const &shipment)
       amount(shipment.amount),
       prize(shipment.prize),
       required(shipment.required),
-      name(duplicate(shipment.name))
+      name(duplicate(shipment.name.get()))
 {
-}
-
-Shipment::Shipment(Shipment &&shipment)
-    : pickup(std::move(shipment.pickup)),
-      delivery(std::move(shipment.delivery)),
-      amount(std::move(shipment.amount)),
-      prize(shipment.prize),
-      required(shipment.required),
-      name(shipment.name)  // we can steal
-{
-    shipment.name = nullptr;  // stolen
 }
 
 bool Shipment::operator==(Shipment const &other) const
@@ -120,8 +109,6 @@ bool Shipment::operator==(Shipment const &other) const
         && amount == other.amount
         && prize == other.prize
         && required == other.required
-        && std::strcmp(name, other.name) == 0;
+        && std::strcmp(name.get(), other.name.get()) == 0;
     // clang-format on
 }
-
-Shipment::~Shipment() { delete[] name; }

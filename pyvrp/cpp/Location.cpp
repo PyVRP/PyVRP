@@ -11,10 +11,10 @@ namespace
 // https://stackoverflow.com/a/252802/4316405 (modified to use new instead of
 // malloc). We do all this so we can use C-style strings, rather than C++'s
 // std::string, which are much larger objects.
-static char *duplicate(char const *src)
+static std::unique_ptr<char[]> duplicate(char const *src)
 {
-    char *dst = new char[std::strlen(src) + 1];  // space for src + null
-    std::strcpy(dst, src);
+    auto dst = std::make_unique<char[]>(std::strlen(src) + 1);
+    std::strcpy(dst.get(), src);
     return dst;
 }
 }  // namespace
@@ -25,19 +25,15 @@ Location::Location(Coordinate x, Coordinate y, std::string name)
 }
 
 Location::Location(Location const &location)
-    : x(location.x), y(location.y), name(duplicate(location.name))
+    : x(location.x), y(location.y), name(duplicate(location.name.get()))
 {
-}
-
-Location::Location(Location &&location)
-    : x(location.x), y(location.y), name(location.name)  // we can steal
-{
-    location.name = nullptr;  // stolen
 }
 
 bool Location::operator==(Location const &other) const
 {
-    return x == other.x && y == other.y && std::strcmp(name, other.name) == 0;
+    // clang-format off
+    return x == other.x
+        && y == other.y
+        && std::strcmp(name.get(), other.name.get()) == 0;
+    // clang-format on
 }
-
-Location::~Location() { delete[] name; }

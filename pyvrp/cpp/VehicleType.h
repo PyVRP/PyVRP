@@ -4,6 +4,7 @@
 #include "Measure.h"
 
 #include <limits>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -168,7 +169,7 @@ struct VehicleType
     Duration const maxOvertime;              // Maximum allowed overtime
     Cost const unitOvertimeCost;             // Cost per unit of overtime
     Duration const maxDuration;  // Maximum route duration, incl. overtime
-    char const *name;            // Type name (for reference)
+    std::unique_ptr<char const[]> name;  // Type name (for reference)
 
     VehicleType(size_t numAvailable = 1,
                 std::vector<Load> capacity = {},
@@ -193,12 +194,10 @@ struct VehicleType
     bool operator==(VehicleType const &other) const;
 
     VehicleType(VehicleType const &vehicleType);
-    VehicleType(VehicleType &&vehicleType);
+    VehicleType(VehicleType &&vehicleType) = default;
 
     VehicleType &operator=(VehicleType const &vehicleType) = delete;
     VehicleType &operator=(VehicleType &&vehicleType) = delete;
-
-    ~VehicleType();
 
     /**
      * Returns a new ``VehicleType`` with the same data as this one, except

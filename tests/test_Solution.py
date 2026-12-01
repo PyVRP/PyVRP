@@ -692,17 +692,16 @@ def test_hash(ok_small):
     assert_equal(hash(sol2), hash(sol3))
 
 
-def test_solution_can_be_pickled(ok_small):
+@pytest.mark.parametrize("routes", [[], [[0, 1, 2, 3]]])
+def test_solution_can_be_pickled(ok_small, routes):
     """
     Tests that a solution can be serialised and unserialised.
     """
-    rng = RandomNumberGenerator(seed=2)
-
-    before_pickle = Solution.make_random(ok_small, rng)
-    bytes = pickle.dumps(before_pickle)
-    after_pickle = pickle.loads(bytes)
+    before_pickle = Solution(ok_small, routes)
+    after_pickle = pickle.loads(pickle.dumps(before_pickle))
 
     assert_equal(after_pickle, before_pickle)
+    assert_equal(after_pickle.unplanned(), before_pickle.unplanned())
 
 
 @pytest.mark.parametrize(

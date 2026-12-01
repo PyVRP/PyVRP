@@ -11,10 +11,10 @@ namespace
 // https://stackoverflow.com/a/252802/4316405 (modified to use new instead of
 // malloc). We do all this so we can use C-style strings, rather than C++'s
 // std::string, which are much larger objects.
-static char *duplicate(char const *src)
+static std::unique_ptr<char[]> duplicate(char const *src)
 {
-    char *dst = new char[std::strlen(src) + 1];  // space for src + null
-    std::strcpy(dst, src);
+    auto dst = std::make_unique<char[]>(std::strlen(src) + 1);
+    std::strcpy(dst.get(), src);
     return dst;
 }
 
@@ -136,36 +136,9 @@ VehicleType::VehicleType(VehicleType const &vehicleType)
       maxOvertime(vehicleType.maxOvertime),
       unitOvertimeCost(vehicleType.unitOvertimeCost),
       maxDuration(vehicleType.maxDuration),
-      name(duplicate(vehicleType.name))
+      name(duplicate(vehicleType.name.get()))
 {
 }
-
-VehicleType::VehicleType(VehicleType &&vehicleType)
-    : numAvailable(vehicleType.numAvailable),
-      startDepot(vehicleType.startDepot),
-      endDepot(vehicleType.endDepot),
-      capacity(std::move(vehicleType.capacity)),
-      twEarly(vehicleType.twEarly),
-      twLate(vehicleType.twLate),
-      shiftDuration(vehicleType.shiftDuration),
-      maxDistance(vehicleType.maxDistance),
-      fixedCost(vehicleType.fixedCost),
-      unitDistanceCost(vehicleType.unitDistanceCost),
-      unitDurationCost(vehicleType.unitDurationCost),
-      profile(vehicleType.profile),
-      startLate(vehicleType.startLate),
-      initialLoad(std::move(vehicleType.initialLoad)),
-      reloadDepots(std::move(vehicleType.reloadDepots)),
-      maxReloads(vehicleType.maxReloads),
-      maxOvertime(vehicleType.maxOvertime),
-      unitOvertimeCost(vehicleType.unitOvertimeCost),
-      maxDuration(vehicleType.maxDuration),
-      name(vehicleType.name)  // we can steal
-{
-    vehicleType.name = nullptr;  // stolen
-}
-
-VehicleType::~VehicleType() { delete[] name; }
 
 VehicleType
 VehicleType::replace(std::optional<size_t> numAvailable,
@@ -206,7 +179,7 @@ VehicleType::replace(std::optional<size_t> numAvailable,
             maxReloads.value_or(this->maxReloads),
             maxOvertime.value_or(this->maxOvertime),
             unitOvertimeCost.value_or(this->unitOvertimeCost),
-            name.value_or(this->name)};
+            name.value_or(this->name.get())};
 }
 
 size_t VehicleType::maxTrips() const
@@ -237,6 +210,6 @@ bool VehicleType::operator==(VehicleType const &other) const
         && maxReloads == other.maxReloads
         && maxOvertime == other.maxOvertime
         && unitOvertimeCost == other.unitOvertimeCost
-        && std::strcmp(name, other.name) == 0;
+        && std::strcmp(name.get(), other.name.get()) == 0;
     // clang-format on
 }

@@ -4,6 +4,7 @@
 #include "Measure.h"
 
 #include <limits>
+#include <memory>
 
 namespace pyvrp
 {
@@ -136,7 +137,7 @@ struct Shipment
     std::vector<Load> const amount;
     Cost const prize;
     bool const required;
-    char const *name;
+    std::unique_ptr<char const[]> name;
 
     Shipment(size_t pickupLocation,
              size_t deliveryLocation,
@@ -161,12 +162,10 @@ struct Shipment
     bool operator==(Shipment const &other) const;
 
     Shipment(Shipment const &shipment);
-    Shipment(Shipment &&shipment);
+    Shipment(Shipment &&shipment) = default;
 
     Shipment &operator=(Shipment const &shipment) = delete;
     Shipment &operator=(Shipment &&shipment) = delete;
-
-    ~Shipment();
 };
 }  // namespace pyvrp
 

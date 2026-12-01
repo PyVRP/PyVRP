@@ -129,6 +129,18 @@ def test_route_append_increases_route_len(ok_small):
     assert_(route[2] is node)  # pointers, so must be same object
 
 
+def test_rejected_reload_preserves_route(ok_small):
+    """
+    A rejected reload must not leave an owned depot or a phantom trip behind.
+    """
+    route = Route(ok_small, vehicle_type=0)
+
+    with assert_raises(ValueError):
+        route.append(Node("D0"))
+
+    assert_equal(route.num_depots(), 2)
+
+
 def test_route_insert(ok_small):
     """
     Tests that inserting and appending nodes works as expected: appending adds

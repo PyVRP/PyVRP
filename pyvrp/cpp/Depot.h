@@ -4,6 +4,7 @@
 #include "Measure.h"
 
 #include <limits>
+#include <memory>
 #include <string>
 
 namespace pyvrp
@@ -52,9 +53,9 @@ struct Depot
 {
     size_t const location;
     Duration const serviceDuration;
-    Duration const twEarly;  // Depot opening time
-    Duration const twLate;   // Depot closing time
-    char const *name;        // Depot name (for reference)
+    Duration const twEarly;              // Depot opening time
+    Duration const twLate;               // Depot closing time
+    std::unique_ptr<char const[]> name;  // Depot name (for reference)
 
     Depot(size_t location,
           Duration twEarly = 0,
@@ -65,12 +66,10 @@ struct Depot
     bool operator==(Depot const &other) const;
 
     Depot(Depot const &depot);
-    Depot(Depot &&depot);
+    Depot(Depot &&depot) = default;
 
     Depot &operator=(Depot const &depot) = delete;
     Depot &operator=(Depot &&depot) = delete;
-
-    ~Depot();
 };
 }  // namespace pyvrp
 

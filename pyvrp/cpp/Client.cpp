@@ -12,10 +12,10 @@ namespace
 // https://stackoverflow.com/a/252802/4316405 (modified to use new instead of
 // malloc). We do all this so we can use C-style strings, rather than C++'s
 // std::string, which are much larger objects.
-static char *duplicate(char const *src)
+static std::unique_ptr<char[]> duplicate(char const *src)
 {
-    char *dst = new char[std::strlen(src) + 1];  // space for src + null
-    std::strcpy(dst, src);
+    auto dst = std::make_unique<char[]>(std::strlen(src) + 1);
+    std::strcpy(dst.get(), src);
     return dst;
 }
 
@@ -90,27 +90,9 @@ Client::Client(Client const &client)
       prize(client.prize),
       required(client.required),
       group(client.group),
-      name(duplicate(client.name))
+      name(duplicate(client.name.get()))
 {
 }
-
-Client::Client(Client &&client)
-    : location(client.location),
-      serviceDuration(client.serviceDuration),
-      twEarly(client.twEarly),
-      twLate(client.twLate),
-      delivery(std::move(client.delivery)),
-      pickup(std::move(client.pickup)),
-      releaseTime(client.releaseTime),
-      prize(client.prize),
-      required(client.required),
-      group(client.group),
-      name(client.name)  // we can steal
-{
-    client.name = nullptr;  // stolen
-}
-
-Client::~Client() { delete[] name; }
 
 bool Client::operator==(Client const &other) const
 {
@@ -125,6 +107,6 @@ bool Client::operator==(Client const &other) const
         && prize == other.prize
         && required == other.required
         && group == other.group
-        && std::strcmp(name, other.name) == 0;
+        && std::strcmp(name.get(), other.name.get()) == 0;
     // clang-format on
 }

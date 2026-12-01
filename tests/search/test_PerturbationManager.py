@@ -2,6 +2,7 @@ from numpy.testing import assert_, assert_allclose, assert_equal, assert_raises
 
 import pyvrp
 from pyvrp import Activity, CostEvaluator, RandomNumberGenerator
+from pyvrp.constants import MAX_SIZE
 from pyvrp.search import (
     PerturbationManager,
     PerturbationParams,
@@ -50,6 +51,16 @@ def test_shuffle(ok_small):
     for _ in range(10):  # same, but now we can only draw one outcome: 0
         manager.shuffle(rng)
         assert_equal(manager.num_perturbations(), 0)
+
+
+def test_shuffle_max_size(ok_small):
+    """
+    Tests shuffling when the inclusive range size exceeds MAX_SIZE.
+    """
+    manager = PerturbationManager(ok_small, PerturbationParams(0, MAX_SIZE))
+    manager.shuffle(RandomNumberGenerator(seed=42))
+
+    assert_(0 <= manager.num_perturbations() <= MAX_SIZE)
 
 
 def test_num_perturbations_randomness(ok_small):

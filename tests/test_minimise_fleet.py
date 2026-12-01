@@ -25,6 +25,15 @@ def test_raises_optional_clients(prize_collecting):
         minimise_fleet(prize_collecting, MaxIterations(1))
 
 
+def test_zero_load_bound_retains_required_vehicle(pr107):
+    """
+    A zero load bound must not reduce a nonempty instance to zero vehicles.
+    """
+    vehicle_type = minimise_fleet(pr107, MaxIterations(1))
+
+    assert_equal(vehicle_type.num_available, 1)
+
+
 def test_OkSmall(ok_small):
     """
     Tests that the fleet minimisation procedure attains the lower bound on the

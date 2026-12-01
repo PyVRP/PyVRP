@@ -206,13 +206,15 @@ PYBIND11_MODULE(_pyvrp, m)
              py::arg("name") = "")
         .def_readonly("x", &Location::x)
         .def_readonly("y", &Location::y)
-        .def_readonly("name",
-                      &Location::name,
-                      py::return_value_policy::reference_internal)
+        .def_property_readonly(
+            "name",
+            [](Location const &location) { return location.name.get(); },
+            py::return_value_policy::reference_internal)
         .def(py::self == py::self)  // this is __eq__
         .def(py::pickle(
             [](Location const &location) {  // __getstate__
-                return py::make_tuple(location.x, location.y, location.name);
+                return py::make_tuple(
+                    location.x, location.y, location.name.get());
             },
             [](py::tuple t) {  // __setstate__
                 Location location(t[0].cast<pyvrp::Coordinate>(),  // x
@@ -223,7 +225,7 @@ PYBIND11_MODULE(_pyvrp, m)
             }))
         .def(
             "__str__",
-            [](Location const &location) { return location.name; },
+            [](Location const &location) { return location.name.get(); },
             py::return_value_policy::reference_internal);
 
     py::class_<Client>(m, "Client", DOC(pyvrp, Client))
@@ -264,9 +266,10 @@ PYBIND11_MODULE(_pyvrp, m)
         .def_readonly("prize", &Client::prize)
         .def_readonly("required", &Client::required)
         .def_readonly("group", &Client::group)
-        .def_readonly("name",
-                      &Client::name,
-                      py::return_value_policy::reference_internal)
+        .def_property_readonly(
+            "name",
+            [](Client const &client) { return client.name.get(); },
+            py::return_value_policy::reference_internal)
         .def(py::self == py::self)  // this is __eq__
         .def(py::pickle(
             [](Client const &client) {  // __getstate__
@@ -280,7 +283,7 @@ PYBIND11_MODULE(_pyvrp, m)
                                       client.prize,
                                       client.required,
                                       client.group,
-                                      client.name);
+                                      client.name.get());
             },
             [](py::tuple t) {  // __setstate__
                 Client client(
@@ -300,7 +303,7 @@ PYBIND11_MODULE(_pyvrp, m)
             }))
         .def(
             "__str__",
-            [](Client const &client) { return client.name; },
+            [](Client const &client) { return client.name.get(); },
             py::return_value_policy::reference_internal);
 
     py::class_<Depot>(m, "Depot", DOC(pyvrp, Depot))
@@ -319,9 +322,10 @@ PYBIND11_MODULE(_pyvrp, m)
         .def_readonly("tw_early", &Depot::twEarly)
         .def_readonly("tw_late", &Depot::twLate)
         .def_readonly("service_duration", &Depot::serviceDuration)
-        .def_readonly("name",
-                      &Depot::name,
-                      py::return_value_policy::reference_internal)
+        .def_property_readonly(
+            "name",
+            [](Depot const &depot) { return depot.name.get(); },
+            py::return_value_policy::reference_internal)
         .def(py::self == py::self)  // this is __eq__
         .def(py::pickle(
             [](Depot const &depot) {  // __getstate__
@@ -329,7 +333,7 @@ PYBIND11_MODULE(_pyvrp, m)
                                       depot.twEarly,
                                       depot.twLate,
                                       depot.serviceDuration,
-                                      depot.name);
+                                      depot.name.get());
             },
             [](py::tuple t) {                              // __setstate__
                 Depot depot(t[0].cast<size_t>(),           // location
@@ -342,7 +346,7 @@ PYBIND11_MODULE(_pyvrp, m)
             }))
         .def(
             "__str__",
-            [](Depot const &depot) { return depot.name; },
+            [](Depot const &depot) { return depot.name.get(); },
             py::return_value_policy::reference_internal);
 
     py::class_<Shipment::Step>(m, "ShipmentStep", DOC(pyvrp, Shipment, Step))
@@ -416,9 +420,10 @@ PYBIND11_MODULE(_pyvrp, m)
                       py::return_value_policy::reference_internal)
         .def_readonly("prize", &Shipment::prize)
         .def_readonly("required", &Shipment::required)
-        .def_readonly("name",
-                      &Shipment::name,
-                      py::return_value_policy::reference_internal)
+        .def_property_readonly(
+            "name",
+            [](Shipment const &shipment) { return shipment.name.get(); },
+            py::return_value_policy::reference_internal)
         .def(py::self == py::self)  // this is __eq__
         .def(py::pickle(
             [](Shipment const &shipment)  // __getstate__
@@ -428,7 +433,7 @@ PYBIND11_MODULE(_pyvrp, m)
                                       shipment.amount,
                                       shipment.prize,
                                       shipment.required,
-                                      shipment.name);
+                                      shipment.name.get());
             },
             [](py::tuple t)  // __setstate__
             {
@@ -444,7 +449,7 @@ PYBIND11_MODULE(_pyvrp, m)
             }))
         .def(
             "__str__",
-            [](Shipment const &shipment) { return shipment.name; },
+            [](Shipment const &shipment) { return shipment.name.get(); },
             py::return_value_policy::reference_internal);
 
     py::class_<MutuallyExclusiveGroup>(
@@ -460,14 +465,16 @@ PYBIND11_MODULE(_pyvrp, m)
                                &MutuallyExclusiveGroup::clients,
                                py::return_value_policy::reference_internal)
         .def_readonly("required", &MutuallyExclusiveGroup::required)
-        .def_readonly("name",
-                      &MutuallyExclusiveGroup::name,
-                      py::return_value_policy::reference_internal)
+        .def_property_readonly(
+            "name",
+            [](MutuallyExclusiveGroup const &group)
+            { return group.name.get(); },
+            py::return_value_policy::reference_internal)
         .def(py::self == py::self)  // this is __eq__
         .def(py::pickle(
             [](MutuallyExclusiveGroup const &group) {  // __getstate__
                 return py::make_tuple(
-                    group.clients(), group.required, group.name);
+                    group.clients(), group.required, group.name.get());
             },
             [](py::tuple t) {  // __setstate__
                 MutuallyExclusiveGroup group(
@@ -485,7 +492,8 @@ PYBIND11_MODULE(_pyvrp, m)
             py::return_value_policy::reference_internal)
         .def(
             "__str__",
-            [](MutuallyExclusiveGroup const &group) { return group.name; },
+            [](MutuallyExclusiveGroup const &group)
+            { return group.name.get(); },
             py::return_value_policy::reference_internal);
 
     py::class_<VehicleType>(m, "VehicleType", DOC(pyvrp, VehicleType))
@@ -556,9 +564,10 @@ PYBIND11_MODULE(_pyvrp, m)
         .def_readonly("unit_overtime_cost", &VehicleType::unitOvertimeCost)
         .def_readonly("max_duration", &VehicleType::maxDuration)
         .def_property_readonly("max_trips", &VehicleType::maxTrips)
-        .def_readonly("name",
-                      &VehicleType::name,
-                      py::return_value_policy::reference_internal)
+        .def_property_readonly(
+            "name",
+            [](VehicleType const &vehType) { return vehType.name.get(); },
+            py::return_value_policy::reference_internal)
         .def("replace",
              &VehicleType::replace,
              py::arg("num_available") = py::none(),
@@ -603,7 +612,7 @@ PYBIND11_MODULE(_pyvrp, m)
                                       vehicleType.maxReloads,
                                       vehicleType.maxOvertime,
                                       vehicleType.unitOvertimeCost,
-                                      vehicleType.name);
+                                      vehicleType.name.get());
             },
             [](py::tuple t) {  // __setstate__
                 VehicleType vehicleType(
@@ -631,7 +640,7 @@ PYBIND11_MODULE(_pyvrp, m)
             }))
         .def(
             "__str__",
-            [](VehicleType const &vehType) { return vehType.name; },
+            [](VehicleType const &vehType) { return vehType.name.get(); },
             py::return_value_policy::reference_internal);
 
     py::class_<ProblemData>(m, "ProblemData", DOC(pyvrp, ProblemData))

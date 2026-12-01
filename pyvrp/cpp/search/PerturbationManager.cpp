@@ -2,7 +2,9 @@
 
 #include "DynamicBitset.h"
 
+#include <algorithm>
 #include <cassert>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -34,7 +36,8 @@ size_t PerturbationManager::numPerturbations() const
 void PerturbationManager::shuffle(RandomNumberGenerator &rng)
 {
     auto const range = params_.maxPerturbations - params_.minPerturbations;
-    numPerturbations_ = params_.minPerturbations + rng.randint(range + 1);
+    auto const high = std::min(range, std::numeric_limits<size_t>::max() - 1);
+    numPerturbations_ = params_.minPerturbations + rng.randint(high + 1);
 }
 
 void PerturbationManager::perturb(Solution &solution,

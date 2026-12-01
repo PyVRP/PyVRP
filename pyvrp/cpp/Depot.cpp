@@ -11,10 +11,10 @@ namespace
 // https://stackoverflow.com/a/252802/4316405 (modified to use new instead of
 // malloc). We do all this so we can use C-style strings, rather than C++'s
 // std::string, which are much larger objects.
-static char *duplicate(char const *src)
+static std::unique_ptr<char[]> duplicate(char const *src)
 {
-    char *dst = new char[std::strlen(src) + 1];  // space for src + null
-    std::strcpy(dst, src);
+    auto dst = std::make_unique<char[]>(std::strlen(src) + 1);
+    std::strcpy(dst.get(), src);
     return dst;
 }
 }  // namespace
@@ -45,21 +45,9 @@ Depot::Depot(Depot const &depot)
       serviceDuration(depot.serviceDuration),
       twEarly(depot.twEarly),
       twLate(depot.twLate),
-      name(duplicate(depot.name))
+      name(duplicate(depot.name.get()))
 {
 }
-
-Depot::Depot(Depot &&depot)
-    : location(depot.location),
-      serviceDuration(depot.serviceDuration),
-      twEarly(depot.twEarly),
-      twLate(depot.twLate),
-      name(depot.name)  // we can steal
-{
-    depot.name = nullptr;  // stolen
-}
-
-Depot::~Depot() { delete[] name; }
 
 bool Depot::operator==(Depot const &other) const
 {
@@ -68,6 +56,6 @@ bool Depot::operator==(Depot const &other) const
         && twEarly == other.twEarly
         && twLate == other.twLate
         && serviceDuration == other.serviceDuration
-        && std::strcmp(name, other.name) == 0;
+        && std::strcmp(name.get(), other.name.get()) == 0;
     // clang-format on
 }
