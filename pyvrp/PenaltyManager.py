@@ -179,7 +179,7 @@ class PenaltyManager:
         # and the percentage of feasible solutions since the last update.
         diff = self._params.target_feasible - feas_percentage
 
-        if abs(diff) < self._params.feas_tolerance:
+        if diff == 0 or abs(diff) < self._params.feas_tolerance:
             return penalty
 
         if diff > 0:
@@ -210,6 +210,7 @@ class PenaltyManager:
         diff = self._params.target_feasible - feas_percentage
         if (
             penalty >= self._params.max_penalty
+            and diff > 0
             and diff >= self._params.feas_tolerance
             and avg_violation >= self._prev_avg_violations[idx]
         ):

@@ -82,7 +82,9 @@ def minimise_fleet(
         if best.num_routes() < data.num_vehicles:
             # Then we can make a bigger jump because more than one vehicle of
             # the feasible fleet was unused.
-            feas_fleet = fleet.replace(num_available=best.num_routes())
+            feas_fleet = fleet.replace(
+                num_available=max(best.num_routes(), lower_bound)
+            )
 
     return feas_fleet
 
@@ -96,7 +98,7 @@ def _lower_bound(data: ProblemData) -> int:
 
     # Computes a bound based on packing delivery or pickup demands in the given
     # vehicles over all load dimensions. The strongest bound is returned.
-    bound = 0
+    bound = 1  # At least one vehicle must remain in the fleet.
     for dim in range(data.num_load_dimensions):
         delivery = sum(c.delivery[dim] for c in data.clients())
         pickup = sum(c.pickup[dim] for c in data.clients())

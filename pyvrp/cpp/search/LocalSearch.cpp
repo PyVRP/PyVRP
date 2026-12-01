@@ -93,7 +93,8 @@ void LocalSearch::search(CostEvaluator const &costEvaluator)
                 if (U->route())
                     uUpdate = lastUpdate_[std::distance(routes, U->route())];
                 auto vUpdate = lastUpdate_[std::distance(routes, V->route())];
-                if (uUpdate > lastTest || vUpdate > lastTest)
+                if (lastTest_[idx] < 0 || uUpdate > lastTest
+                    || vUpdate > lastTest)
                 {
                     if (applyBinaryOps(U, V, costEvaluator))
                         continue;
@@ -165,6 +166,10 @@ bool LocalSearch::applyUnaryOps(Route::Node *U,
 #endif
 
             op->apply(U);
+            if (!U->route())  // invalidate insertion evaluations after removal
+                lastTest_[(U->isClient() ? 0 : data.numClients()) + U->idx()]
+                    = -1;
+
             if (!rU)  // then U wasn't in the solution before, and the operator
             {         // just inserted it.
                 rU = U->route();
@@ -216,7 +221,15 @@ bool LocalSearch::applyBinaryOps(Route::Node *U,
             auto const costBefore = costEvaluator.penalisedCost(solution_);
 #endif
 
+            auto *vNode = V->isDepot() ? nullptr : V;
             op->apply(U, V);
+            for (auto const *node : {U, vNode})
+                if (node && !node->route())
+                {
+                    auto const idx = (node->isClient() ? 0 : data.numClients())
+                                     + node->idx();
+                    lastTest_[idx] = -1;
+                }
             update(rU, rV);
 
 #ifndef NDEBUG

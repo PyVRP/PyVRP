@@ -224,7 +224,7 @@ class IteratedLocalSearch:
         while not stop(cost_eval.cost(best)):
             iters += 1
 
-            if iters_no_improvement == self._params.num_iters_no_improvement:
+            if iters_no_improvement >= self._params.num_iters_no_improvement:
                 print_progress.restart()
                 history.clear()
 
@@ -245,10 +245,10 @@ class IteratedLocalSearch:
                 if self._params.exhaustive_on_best:
                     # Candidate is already a new (global) best, but let's see
                     # if we can improve it via an exhaustive search. That new
-                    # candidate solution might be infeasible, so we need to
-                    # check before updating best.
+                    # candidate solution might be worse or infeasible, so we
+                    # need to check its cost before updating best.
                     cand = self._search(cand, cost_eval, exhaustive=True)
-                    if cand.is_feasible():
+                    if cost_eval.cost(cand) < cost_eval.cost(best) - TOL:
                         best = cand
 
                 callbacks.on_best(best)

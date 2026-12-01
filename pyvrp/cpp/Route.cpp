@@ -70,6 +70,16 @@ void Route::validate(ProblemData const &data,
                 throw std::invalid_argument(msg.str());
             }
 
+            if (std::find(vehData.reloadDepots.begin(),
+                          vehData.reloadDepots.end(),
+                          activity.idx())
+                == vehData.reloadDepots.end())
+            {
+                std::ostringstream msg;
+                msg << "Vehicle cannot reload at depot " << activity << '.';
+                throw std::invalid_argument(msg.str());
+            }
+
             if (pickupVisited != deliveryVisited)  // then a shipment crosses
             {                                      // this reload depot
                 std::ostringstream msg;
