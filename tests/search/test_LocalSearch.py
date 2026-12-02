@@ -58,42 +58,32 @@ def test_local_search_returns_same_solution_with_empty_neighbourhood(ok_small):
     assert_equal(ls(sol, cost_evaluator, exhaustive=True), sol)
 
 
-def test_exhaustive_search_reinserts_removed_optional_client():
+def test_reinserts_removed_optional_client_into_unchanged_route(ok_small):
     """
-    Removing a client must invalidate its earlier insertion evaluations.
+    Tests that a removed optional client can be reinserted into an unchanged
+    route.
     """
-    distances = np.array(
-        [[0, 4, 2, 1], [4, 0, 1, 1], [10, 10, 0, 10], [1, 1, 10, 0]]
-    )
-    data = ProblemData(
-        locations=[Location(idx, 0) for idx in range(4)],
+    data = ok_small.replace(
         clients=[
-            Client(1, prize=5, required=False),
-            Client(2, prize=6, required=False),
-            Client(3),
+            Client(1, delivery=[0], prize=2_000, required=False),
+            Client(2, delivery=[0], prize=500, required=False),
+            ok_small.client(2),
         ],
-        depots=[Depot(0)],
-        vehicle_types=[VehicleType(num_available=2)],
-        distance_matrices=[distances],
-        duration_matrices=[distances],
     )
-    solution = Solution(data, [[0, 1], [2]])
-    cost_eval = CostEvaluator([], 0, 0)
-    neighbours = {
-        Activity("C0"): [Activity("C2")],
-        Activity("C1"): [Activity("C0")],
-        Activity("C2"): [Activity("C0")],
-    }
-    perturbation = PerturbationManager(data, PerturbationParams(0, 0))
+
+    neighbours = compute_neighbours(data)
+    perturbation = PerturbationManager(data)
     ls = cpp_LocalSearch(data, neighbours, perturbation)
     ls.add_operator(RemoveOptionalClient(data))
     ls.add_operator(InsertOptionalClient(data))
 
-    # Keep the C0, C1, C2 order: C1 is removed first, then C0 becomes worth
-    # removing on the next sweep. Reinserting C0 next to C2 saves another 1.
-    improved = ls(solution, cost_eval, exhaustive=True)
-
-    assert_allclose(cost_eval.penalised_cost(improved), 12)
+    # C1 is removed first. That makes C0 worth removing in the next iteration.
+    # C0 must then be reinserted after C2, whose route is unchanged.
+    sol = Solution(data, [[0, 1], [2]])
+    cost_eval = CostEvaluator([0], 0, 0)
+    improved = ls(sol, cost_eval, exhaustive=True)
+    expected = Solution(data, [[2, 0]])
+    assert_equal(improved, expected)
 
 
 def test_local_search_call_perturbs_solution(ok_small):
