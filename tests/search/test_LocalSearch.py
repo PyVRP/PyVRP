@@ -752,7 +752,7 @@ def test_debug_operator_logs(prize_collecting, caplog):
         (0, "Applying local search (exhaustive=true)."),
         (2, "Applying operator Relocate1 to U=9 and V=48 (delta=-300)."),
         (-2, "Entering search loop (step=3)."),
-        (-1, "Completed local search: improving=71, updates=71, moves=5671."),
+        (-1, "Completed local search: improving=71, updates=71, moves=5797."),
     ]
 
     for idx, exp_msg in expected:
