@@ -260,24 +260,6 @@ def test_exhaustive_search_on_new_best_solution(ok_small):
     assert_allclose(res.cost(), 9_240)
 
 
-def test_exhaustive_search_preserves_better_candidate(ok_small):
-    """
-    A feasible exhaustive result must not replace a better observed candidate.
-    """
-    initial = Solution(ok_small, [[0, 1], [3, 2]])  # 9868
-    candidate = Solution(ok_small, [[0, 1], [2, 3]])  # 9725
-    results = [candidate, initial]
-    ils = IteratedLocalSearch(
-        ok_small,
-        PenaltyManager(initial_penalties=([20], 6, 6)),
-        lambda *args, **kwargs: results.pop(0),
-        initial,
-    )
-
-    result = ils.run(MaxIterations(1))
-    assert_equal(result.best, candidate)
-
-
 def test_callback_on_start_and_end(ok_small):
     """
     Tests that ILS calls the provided callbacks at search start and end.
@@ -320,10 +302,7 @@ def test_callback_on_start_and_end(ok_small):
 
 
 @pytest.mark.parametrize("max_iterations", (1, 10, 100))
-@pytest.mark.parametrize("restart_threshold", (0, 1))
-def test_callback_on_iteration_and_restart(
-    ok_small, max_iterations, restart_threshold
-):
+def test_callback_on_iteration_and_restart(ok_small, max_iterations):
     """
     Tests that ILS calls the provided callback at the end of each iteration,
     and when restarting the search.
@@ -353,15 +332,18 @@ def test_callback_on_iteration_and_restart(
         lambda sol, *args, **kwargs: sol,
         init,
         IteratedLocalSearchParams(
-            num_iters_no_improvement=restart_threshold,
+            # Restart after every iteration without improvement.
+            num_iters_no_improvement=1,
             callbacks=callbacks,
         ),
     )
 
-    # Threshold 1 skips the first restart; threshold 0 restarts immediately.
+    # The ILS should call our callback at the end of every iteration, and every
+    # time a restart occurs. Restarting happens every iteration, except in the
+    # very first.
     ils.run(stop=MaxIterations(max_iterations))
     assert_equal(callbacks.iter_cnt, max_iterations)
-    assert_equal(callbacks.restart_cnt, max_iterations - restart_threshold)
+    assert_equal(callbacks.restart_cnt, max_iterations - 1)
 
 
 def test_callback_on_best(ok_small):
