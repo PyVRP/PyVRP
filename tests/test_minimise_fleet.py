@@ -16,13 +16,16 @@ def test_raises_multiple_vehicle_types(ok_small_multi_depot):
         minimise_fleet(ok_small_multi_depot, MaxIterations(1))
 
 
-def test_raises_optional_clients(prize_collecting):
+def test_raises_optional_visits(prize_collecting, small_optional_shipments):
     """
     Tests that ``minimise_fleet`` raises when given an instance with optional
-    clients. Fleet minimisation only works for complete problems.
+    clients or shipments. Fleet minimisation only works for complete problems.
     """
     with assert_raises(ValueError):
         minimise_fleet(prize_collecting, MaxIterations(1))
+
+    with assert_raises(ValueError):
+        minimise_fleet(small_optional_shipments, MaxIterations(1))
 
 
 def test_zero_load_bound_retains_required_vehicle(pr107):
