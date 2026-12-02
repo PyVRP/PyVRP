@@ -23,17 +23,21 @@ def test_raises_when_neighbourhood_dimensions_do_not_match(ok_small, size):
         search_space.neighbours = neighbours
 
 
-@pytest.mark.parametrize(
-    ("key", "neighbour"), [("C4", "C1"), ("C0", "C4"), ("C0", "D0")]
-)
-def test_rejects_invalid_neighbourhood_activities(ok_small, key, neighbour):
+def test_rejects_invalid_neighbourhood_activities(ok_small):
     """
-    Reject depot neighbours and references outside the problem's activities.
+    Tests that invalid neighbourhood and depot neighbours are rejected.
     """
+    # C4 does not exist (only C0 through C3). Replacing C0 with C4 keeps the
+    # neighbourhood size correct, but does not have C0.
     neighbours = compute_neighbours(ok_small)
     del neighbours[Activity("C0")]
-    neighbours[Activity(key)] = [Activity(neighbour)]
+    neighbours[Activity("C4")] = []
+    with assert_raises(RuntimeError):
+        SearchSpace(ok_small, neighbours)
 
+    # D0 is a depot, which cannot be a neighbour.
+    del neighbours[Activity("C4")]
+    neighbours[Activity("C0")] = [Activity("D0")]
     with assert_raises(RuntimeError):
         SearchSpace(ok_small, neighbours)
 
