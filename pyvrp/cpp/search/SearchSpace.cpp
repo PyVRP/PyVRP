@@ -3,6 +3,7 @@
 #include <cassert>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 using pyvrp::Activity;
 using pyvrp::search::Route;
@@ -11,17 +12,13 @@ using pyvrp::search::SearchSpace;
 SearchSpace::SearchSpace(ProblemData const &data, Neighbours neighbours)
     : promising_(data.numClients() + data.numShipments())
 {
-    if (neighbours.size() != data.numClients() + data.numShipments())
-        throw std::runtime_error(
-            "Neighbourhood dimension does not match problem dimension.");
-
-    setNeighbours(neighbours);
-
     activityOrder_.reserve(data.numClients() + data.numShipments());
     for (size_t idx = 0; idx != data.numClients(); ++idx)
         activityOrder_.emplace_back(Activity::ActivityType::CLIENT, idx);
     for (size_t idx = 0; idx != data.numShipments(); ++idx)
         activityOrder_.emplace_back(Activity::ActivityType::PICKUP, idx);
+
+    setNeighbours(std::move(neighbours));
 
     size_t offset = 0;
     for (size_t vehType = 0; vehType != data.numVehicleTypes(); vehType++)
@@ -33,17 +30,33 @@ SearchSpace::SearchSpace(ProblemData const &data, Neighbours neighbours)
 
 void SearchSpace::setNeighbours(Neighbours neighbours)
 {
-    if (!neighbours_.empty() && neighbours.size() != neighbours_.size())
+    if (neighbours.size() != activityOrder_.size())
         throw std::runtime_error("Neighbourhood dimensions do not match.");
+
+    for (auto const &activity : activityOrder_)
+        if (!neighbours.contains(activity))
+        {
+            std::ostringstream msg;
+            msg << "Missing neighbourhood for " << activity << ".";
+            throw std::runtime_error(msg.str());
+        }
 
     for (auto const &[activity, neighbourhood] : neighbours)
     {
-        if (!activity.isClient() && !activity.isPickup())
+        for (auto const &neighbour : neighbourhood)
         {
-            std::ostringstream msg;
-            msg << "Expected neighbourhoods for clients and pickups, not "
-                << activity << ".";
-            throw std::runtime_error(msg.str());
+            auto const key = neighbour.isDelivery()
+                                 ? Activity(Activity::ActivityType::PICKUP,
+                                            neighbour.idx())
+                                 : neighbour;
+
+            if (!neighbours.contains(key))
+            {
+                std::ostringstream msg;
+                msg << "Invalid neighbour " << neighbour << " of " << activity
+                    << ".";
+                throw std::runtime_error(msg.str());
+            }
         }
 
         auto const beginPos = neighbourhood.begin();
@@ -59,7 +72,7 @@ void SearchSpace::setNeighbours(Neighbours neighbours)
         }
     }
 
-    neighbours_ = neighbours;
+    neighbours_.swap(neighbours);
 }
 
 SearchSpace::Neighbours const &SearchSpace::neighbours() const

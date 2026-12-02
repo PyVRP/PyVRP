@@ -3,6 +3,7 @@
 
 #include "Measure.h"
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -48,8 +49,8 @@ class MutuallyExclusiveGroup
     std::vector<size_t> clients_;  // clients in this group
 
 public:
-    bool const required;  // is visiting the group required?
-    char const *name;     // Group name (for reference)
+    bool const required;                 // is visiting the group required?
+    std::unique_ptr<char const[]> name;  // Group name (for reference)
 
     explicit MutuallyExclusiveGroup(std::vector<size_t> clients = {},
                                     bool required = true,
@@ -58,13 +59,11 @@ public:
     bool operator==(MutuallyExclusiveGroup const &other) const;
 
     MutuallyExclusiveGroup(MutuallyExclusiveGroup const &group);
-    MutuallyExclusiveGroup(MutuallyExclusiveGroup &&group);
+    MutuallyExclusiveGroup(MutuallyExclusiveGroup &&group) = default;
 
     MutuallyExclusiveGroup &operator=(MutuallyExclusiveGroup const &group)
         = delete;
     MutuallyExclusiveGroup &operator=(MutuallyExclusiveGroup &&group) = delete;
-
-    ~MutuallyExclusiveGroup();
 
     bool empty() const;
     size_t size() const;

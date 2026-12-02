@@ -16,13 +16,25 @@ def test_raises_multiple_vehicle_types(ok_small_multi_depot):
         minimise_fleet(ok_small_multi_depot, MaxIterations(1))
 
 
-def test_raises_optional_clients(prize_collecting):
+def test_raises_optional_visits(prize_collecting, small_optional_shipments):
     """
     Tests that ``minimise_fleet`` raises when given an instance with optional
-    clients. Fleet minimisation only works for complete problems.
+    clients or shipments. Fleet minimisation only works for complete problems.
     """
     with assert_raises(ValueError):
         minimise_fleet(prize_collecting, MaxIterations(1))
+
+    with assert_raises(ValueError):
+        minimise_fleet(small_optional_shipments, MaxIterations(1))
+
+
+def test_instance_without_load_needs_at_least_one_vehicle(pr107):
+    """
+    Tests that a TSP instance without load needs one vehicle, instead of the
+    previous zero.
+    """
+    vehicle_type = minimise_fleet(pr107, MaxIterations(1))
+    assert_equal(vehicle_type.num_available, 1)
 
 
 def test_OkSmall(ok_small):
@@ -86,5 +98,18 @@ def test_lower_bound_multi_trip_instance(ok_small_multiple_trips):
 
     # The vehicle capacity is insufficient to visit every client in a single
     # trip, but this problem can be solved in a single route, as 3 4 | 1 2.
+    vehicle_type = minimise_fleet(data, MaxIterations(10))
+    assert_equal(vehicle_type.num_available, 1)
+
+
+def test_nonzero_lower_bound_pure_shipments(small_shipments):
+    """
+    A shipment-only instance must use at least one vehicle.
+    """
+    # Previously we attempted a zero-vehicle lower bound for pure shipments.
+    # This test determines that that is no longer the case.
+    vehicle_type = small_shipments.vehicle_type(0).replace(num_available=1)
+    data = small_shipments.replace(vehicle_types=[vehicle_type])
+
     vehicle_type = minimise_fleet(data, MaxIterations(10))
     assert_equal(vehicle_type.num_available, 1)

@@ -4,6 +4,7 @@
 #include "Measure.h"
 
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -100,11 +101,11 @@ struct Client
     Duration const twLate;   // Latest possible start of service
     std::vector<Load> const delivery;
     std::vector<Load> const pickup;
-    Duration const releaseTime;         // Earliest possible time to leave depot
-    Cost const prize;                   // Prize for visiting this client
-    bool const required;                // Must client be in solution?
-    std::optional<size_t> const group;  // Optional mutually exclusive group
-    char const *name;                   // Client name (for reference)
+    Duration const releaseTime;          // Earliest time to leave depot
+    Cost const prize;                    // Prize for visiting this client
+    bool const required;                 // Must client be in solution?
+    std::optional<size_t> const group;   // Optional mutually exclusive group
+    std::unique_ptr<char const[]> name;  // Client name (for reference)
 
     Client(size_t location,
            std::vector<Load> delivery = {},
@@ -121,12 +122,10 @@ struct Client
     bool operator==(Client const &other) const;
 
     Client(Client const &client);
-    Client(Client &&client);
+    Client(Client &&client) = default;
 
     Client &operator=(Client const &client) = delete;
     Client &operator=(Client &&client) = delete;
-
-    ~Client();
 };
 }  // namespace pyvrp
 

@@ -23,6 +23,25 @@ def test_raises_when_neighbourhood_dimensions_do_not_match(ok_small, size):
         search_space.neighbours = neighbours
 
 
+def test_rejects_invalid_neighbourhood_activities(ok_small):
+    """
+    Tests that invalid neighbourhood and depot neighbours are rejected.
+    """
+    # C4 does not exist (only C0 through C3). Replacing C0 with C4 keeps the
+    # neighbourhood size correct, but does not have C0.
+    neighbours = compute_neighbours(ok_small)
+    del neighbours[Activity("C0")]
+    neighbours[Activity("C4")] = []
+    with assert_raises(RuntimeError):
+        SearchSpace(ok_small, neighbours)
+
+    # D0 is a depot, which cannot be a neighbour.
+    del neighbours[Activity("C4")]
+    neighbours[Activity("C0")] = [Activity("D0")]
+    with assert_raises(RuntimeError):
+        SearchSpace(ok_small, neighbours)
+
+
 def test_raises_when_neighbourhood_contains_self(ok_small):
     """
     Tests that the search space raises when a client is in its own

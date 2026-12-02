@@ -479,6 +479,18 @@ def test_raises_multiple_trips_without_reload_depots(ok_small):
         Route(ok_small, activities, 0)
 
 
+def test_raises_for_disallowed_reload_depot(ok_small_multi_depot):
+    """
+    Tests that a route visiting a disallowed reload depot raises.
+    """
+    old_type = ok_small_multi_depot.vehicle_type(0)
+    new_type = old_type.replace(reload_depots=[0])
+    data = ok_small_multi_depot.replace(vehicle_types=[new_type])
+
+    with assert_raises(ValueError):  # route's vehicle type cannot visit D1
+        Route(data, [Activity("C0"), Activity("D1")], 0)
+
+
 def test_raises_vehicle_max_reloads(ok_small_multiple_trips):
     """
     Tests that the route constructor raises when there are more reloads than

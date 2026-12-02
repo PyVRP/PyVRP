@@ -11,10 +11,10 @@ namespace
 // https://stackoverflow.com/a/252802/4316405 (modified to use new instead of
 // malloc). We do all this so we can use C-style strings, rather than C++'s
 // std::string, which are much larger objects.
-static char *duplicate(char const *src)
+static std::unique_ptr<char[]> duplicate(char const *src)
 {
-    char *dst = new char[std::strlen(src) + 1];  // space for src + null
-    std::strcpy(dst, src);
+    auto dst = std::make_unique<char[]>(std::strlen(src) + 1);
+    std::strcpy(dst.get(), src);
     return dst;
 }
 }  // namespace
@@ -32,16 +32,8 @@ MutuallyExclusiveGroup::MutuallyExclusiveGroup(
     MutuallyExclusiveGroup const &group)
     : clients_(group.clients_),
       required(group.required),
-      name(duplicate(group.name))
+      name(duplicate(group.name.get()))
 {
-}
-
-MutuallyExclusiveGroup::MutuallyExclusiveGroup(MutuallyExclusiveGroup &&group)
-    : clients_(std::move(group.clients_)),
-      required(group.required),
-      name(group.name)  // we can steal
-{
-    group.name = nullptr;  // stolen
 }
 
 bool MutuallyExclusiveGroup::operator==(
@@ -50,11 +42,9 @@ bool MutuallyExclusiveGroup::operator==(
     // clang-format off
     return clients_ == other.clients_
         && required == other.required
-        && std::strcmp(name, other.name) == 0;
+        && std::strcmp(name.get(), other.name.get()) == 0;
     // clang-format on
 }
-
-MutuallyExclusiveGroup::~MutuallyExclusiveGroup() { delete[] name; }
 
 bool MutuallyExclusiveGroup::empty() const { return clients_.empty(); }
 

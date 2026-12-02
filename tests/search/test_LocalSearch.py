@@ -58,6 +58,34 @@ def test_local_search_returns_same_solution_with_empty_neighbourhood(ok_small):
     assert_equal(ls(sol, cost_evaluator, exhaustive=True), sol)
 
 
+def test_reinserts_removed_optional_client_into_unchanged_route(ok_small):
+    """
+    Tests that a removed optional client can be reinserted into an unchanged
+    route.
+    """
+    data = ok_small.replace(
+        clients=[
+            Client(1, delivery=[0], prize=2_000, required=False),
+            Client(2, delivery=[0], prize=500, required=False),
+            ok_small.client(2),
+        ],
+    )
+
+    neighbours = compute_neighbours(data)
+    perturbation = PerturbationManager(data)
+    ls = cpp_LocalSearch(data, neighbours, perturbation)
+    ls.add_operator(RemoveOptionalClient(data))
+    ls.add_operator(InsertOptionalClient(data))
+
+    # C1 is removed first. That makes C0 worth removing in the next iteration.
+    # C0 must then be reinserted after C2, whose route is unchanged.
+    sol = Solution(data, [[0, 1], [2]])
+    cost_eval = CostEvaluator([0], 0, 0)
+    improved = ls(sol, cost_eval, exhaustive=True)
+    expected = Solution(data, [[2, 0]])
+    assert_equal(improved, expected)
+
+
 def test_local_search_call_perturbs_solution(ok_small):
     """
     Tests that calling local search perturbs a solution.
@@ -724,7 +752,7 @@ def test_debug_operator_logs(prize_collecting, caplog):
         (0, "Applying local search (exhaustive=true)."),
         (2, "Applying operator Relocate1 to U=9 and V=48 (delta=-300)."),
         (-2, "Entering search loop (step=3)."),
-        (-1, "Completed local search: improving=71, updates=71, moves=5671."),
+        (-1, "Completed local search: improving=71, updates=71, moves=5797."),
     ]
 
     for idx, exp_msg in expected:

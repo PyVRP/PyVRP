@@ -44,9 +44,9 @@ class PenaltyParams:
         solutions.
     feas_tolerance
         Deviation tolerance (in :math:`[0, 1]`) between actual and target
-        percentage of feasible solutions between updates. If the deviation is
-        smaller than this tolerance, the penalty terms are not updated. See
-        also ``target_feasible`` and ``solutions_between_updates``.
+        percentage of feasible solutions between updates. If the deviation does
+        not exceed this tolerance, the penalty terms are not updated. See also
+        ``target_feasible`` and ``solutions_between_updates``.
     min_penalty
         Minimum penalty term value. Must not be negative.
     max_penalty
@@ -179,7 +179,7 @@ class PenaltyManager:
         # and the percentage of feasible solutions since the last update.
         diff = self._params.target_feasible - feas_percentage
 
-        if abs(diff) < self._params.feas_tolerance:
+        if abs(diff) <= self._params.feas_tolerance:
             return penalty
 
         if diff > 0:
@@ -207,10 +207,9 @@ class PenaltyManager:
         # Warn if (1) the penalty is at its maximum, (2) too few feasible
         # solutions are found, and (3) violations stop decreasing.
         penalty = self._penalties[idx]
-        diff = self._params.target_feasible - feas_percentage
         if (
             penalty >= self._params.max_penalty
-            and diff >= self._params.feas_tolerance
+            and feas_percentage < self._params.target_feasible
             and avg_violation >= self._prev_avg_violations[idx]
         ):
             msg = """
