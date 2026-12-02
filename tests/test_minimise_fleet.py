@@ -28,12 +28,12 @@ def test_raises_optional_visits(prize_collecting, small_optional_shipments):
         minimise_fleet(small_optional_shipments, MaxIterations(1))
 
 
-def test_zero_load_bound_retains_required_vehicle(pr107):
+def test_instance_without_load_needs_at_least_one_vehicle(pr107):
     """
-    A zero load bound must not reduce a nonempty instance to zero vehicles.
+    Tests that a TSP instance without load needs one vehicle, instead of the
+    previous zero.
     """
     vehicle_type = minimise_fleet(pr107, MaxIterations(1))
-
     assert_equal(vehicle_type.num_available, 1)
 
 
