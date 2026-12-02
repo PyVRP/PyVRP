@@ -89,11 +89,12 @@ void LocalSearch::search(CostEvaluator const &costEvaluator)
                     continue;
 
                 auto *routes = solution_.routes.data();
-                // Reconsider unplanned activities after any solution change.
-                auto uUpdate = static_cast<int>(numUpdates_);
-                if (U->route())
-                    uUpdate = lastUpdate_[std::distance(routes, U->route())];
                 auto vUpdate = lastUpdate_[std::distance(routes, V->route())];
+                auto const uUpdate  // re-evaluate U after its last update, or
+                    = U->route()    // any solution change if unplanned
+                          ? lastUpdate_[std::distance(routes, U->route())]
+                          : static_cast<int>(numUpdates_);
+
                 if (uUpdate > lastTest || vUpdate > lastTest)
                 {
                     if (applyBinaryOps(U, V, costEvaluator))
