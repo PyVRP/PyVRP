@@ -924,10 +924,10 @@ DurationSegment Route::SegmentBetween::duration(size_t profile) const
     auto const &mat = route_.data.durationMatrix(profile);
     auto segment = route_.durAt[start];
 
-    if (size() != 1 && route_[start]->isReloadDepot())  // first need to add the
-    {                                                   // start depot's service
+    if (size() > 1 && startsAtReloadDepot())
+    {
         auto const &depot = route_.data.depot(route_[start]->idx());
-        segment = DurationSegment::merge(segment, {depot.serviceDuration});
+        segment = {depot, depot.serviceDuration};
     }
 
     for (size_t step = start; step != end; ++step)

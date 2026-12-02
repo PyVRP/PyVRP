@@ -99,6 +99,15 @@ def test_max_duration_argument():
     assert_equal(ds.time_warp(max_duration=0), 5)
 
 
+def test_max_duration_with_time_warp_from_release_time():
+    """
+    Tests that time warp from release time pushing the route start beyond
+    the latest start reduces net duration.
+    """
+    segment = DurationSegment(duration=5, start_late=0, release_time=3)
+    assert_equal(segment.time_warp(max_duration=2), 3)
+
+
 def test_OkSmall_with_time_warp(ok_small):
     """
     Tests a small example route using the OkSmall instance. In particular, we
