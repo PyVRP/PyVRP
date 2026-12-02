@@ -45,15 +45,17 @@ def minimise_fleet(
     ValueError
         When the instance contains more than one vehicle type. That setting is
         not yet supported. Alternatively, when the instance contains optional
-        clients. This method attempts to find a good upper bound on the number
-        of vehicles needed to solve the complete problem.
+        clients or shipments. This method attempts to find a good upper bound
+        on the number of vehicles needed to solve the complete problem.
     """
     if data.num_vehicle_types != 1:
         msg = "Fleet minimisation does not understand multiple vehicle types."
         raise ValueError(msg)
 
-    if any(not client.required for client in data.clients()):
-        msg = "Fleet minimisation does not work with optional clients."
+    only_req_clients = all(c.required for c in data.clients())
+    only_req_shipments = all(s.required for s in data.shipments())
+    if not (only_req_clients and only_req_shipments):
+        msg = "Fleet minimisation does not work with optional visits."
         raise ValueError(msg)
 
     feas_fleet = data.vehicle_type(0)
@@ -82,15 +84,14 @@ def minimise_fleet(
         if best.num_routes() < data.num_vehicles:
             # Then we can make a bigger jump because more than one vehicle of
             # the feasible fleet was unused.
-            feas_fleet = fleet.replace(
-                num_available=max(best.num_routes(), lower_bound)
-            )
+            feas_fleet = fleet.replace(num_available=best.num_routes())
 
     return feas_fleet
 
 
 def _lower_bound(data: ProblemData) -> int:
     vehicle_type = data.vehicle_type(0)
+    clients = data.clients()
 
     # TODO additional simple bounding techniques exist, for example based on
     # time properties. See https://doi.org/10.1007/978-3-319-07046-9_30 for
@@ -98,11 +99,16 @@ def _lower_bound(data: ProblemData) -> int:
 
     # Computes a bound based on packing delivery or pickup demands in the given
     # vehicles over all load dimensions. The strongest bound is returned.
-    bound = 1  # At least one vehicle must remain in the fleet.
+    bound = int(data.num_clients + data.num_shipments > 0)  # 1 if not empty
     for dim in range(data.num_load_dimensions):
-        delivery = sum(c.delivery[dim] for c in data.clients())
-        pickup = sum(c.pickup[dim] for c in data.clients())
-        demand = max(delivery, pickup)
+        delivery = sum(c.delivery[dim] for c in clients)
+        pickup = sum(c.pickup[dim] for c in clients)
+
+        # A trip always carries at least min(delivery, pickup) for each of its
+        # clients. The largest shipment must fit alongside those loads.
+        min_loads = (min(c.delivery[dim], c.pickup[dim]) for c in clients)
+        max_ship = max((s.amount[dim] for s in data.shipments()), default=0)
+        demand = max(delivery, pickup, sum(min_loads) + max_ship)
 
         # Vehicle capacity applies per trip - if more than one trip is allowed,
         # the capacity needs to be scaled as well.

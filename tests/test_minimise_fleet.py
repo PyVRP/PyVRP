@@ -97,3 +97,16 @@ def test_lower_bound_multi_trip_instance(ok_small_multiple_trips):
     # trip, but this problem can be solved in a single route, as 3 4 | 1 2.
     vehicle_type = minimise_fleet(data, MaxIterations(10))
     assert_equal(vehicle_type.num_available, 1)
+
+
+def test_nonzero_lower_bound_pure_shipments(small_shipments):
+    """
+    A shipment-only instance must use at least one vehicle.
+    """
+    # Previously we attempted a zero-vehicle lower bound for pure shipments.
+    # This test determines that that is no longer the case.
+    vehicle_type = small_shipments.vehicle_type(0).replace(num_available=1)
+    data = small_shipments.replace(vehicle_types=[vehicle_type])
+
+    vehicle_type = minimise_fleet(data, MaxIterations(10))
+    assert_equal(vehicle_type.num_available, 1)
