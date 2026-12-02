@@ -262,9 +262,8 @@ void Route::update()
         switch (node->type())
         {
         case Activity::ActivityType::DEPOT:
-            // A reload's window and service belong to the following trip.
-            durAt[idx] = {};
-            break;
+            durAt[idx] = {};  // reload depot's time window and service are set
+            break;            // on the following trip, not at the node itself
 
         case Activity::ActivityType::CLIENT:
             durAt[idx] = {data.client(node->idx())};
@@ -293,8 +292,8 @@ void Route::update()
 
         if (nodes[prev]->isReloadDepot())
         {
-            // Apply the shared depot's window to the next trip, so a late
-            // release time can incur time warp at departure.
+            // Apply the depot's time window to the next trip, so a late release
+            // time incurs time warp at departure.
             auto const &depot = data.depot(nodes[prev]->idx());
             before = DurationSegment::merge(before,
                                             {depot, depot.serviceDuration});
@@ -312,8 +311,8 @@ void Route::update()
         auto after = nodes[next]->isReloadDepot()
                          ? durAfter[next].finaliseFront()
                          : durAfter[next];
-        auto at = durAt[idx];
 
+        auto at = durAt[idx];
         if (nodes[idx]->isReloadDepot())
         {
             auto const &depot = data.depot(nodes[idx]->idx());
