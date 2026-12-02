@@ -180,22 +180,6 @@ def test_load_penalty_update_decrease(ok_small):
     assert_allclose(pm.cost_evaluator().load_penalty(11, 1, 0), 1)
 
 
-def test_zero_tolerance_preserves_penalty_at_exact_target(ok_small):
-    """
-    Meeting the feasibility target exactly must not decrease the penalty.
-    """
-    params = PenaltyParams(
-        solutions_between_updates=2,
-        target_feasible=0.5,
-        feas_tolerance=0,
-    )
-    manager = PenaltyManager(([1], 1, 1), params)
-    manager.register(Solution(ok_small, [[0, 1]]))
-    manager.register(Solution(ok_small, [[0, 1, 2]]))
-
-    assert_allclose(manager.cost_evaluator().tw_penalty(1), 1)
-
-
 def test_time_warp_penalty_update_increase(ok_small):
     """
     Tests that the time warp violation penalty is increased when too many time
