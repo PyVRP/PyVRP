@@ -1,7 +1,7 @@
 from numpy.testing import assert_, assert_equal, assert_raises
 
 from pyvrp import minimise_fleet
-from pyvrp.stop import MaxIterations
+from pyvrp.stop import FirstFeasible, MaxIterations
 from tests.helpers import read
 
 
@@ -40,13 +40,15 @@ def test_instance_without_load_needs_at_least_one_vehicle(pr107):
 def test_OkSmall(ok_small):
     """
     Tests that the fleet minimisation procedure attains the lower bound on the
-    OkSmall instance.
+    OkSmall instance with several stopping criteria.
     """
     assert_equal(ok_small.num_vehicles, 3)
 
-    vehicle_type = minimise_fleet(ok_small, MaxIterations(10))
-    data = ok_small.replace(vehicle_types=[vehicle_type])
-    assert_equal(data.num_vehicles, 2)
+    vehicle_type = minimise_fleet(ok_small, stop=MaxIterations(10))
+    assert_equal(vehicle_type.num_available, 2)
+
+    vehicle_type = minimise_fleet(ok_small, stop=FirstFeasible())
+    assert_equal(vehicle_type.num_available, 2)
 
 
 def test_OkSmall_multidimensional_load(ok_small_multiple_load):

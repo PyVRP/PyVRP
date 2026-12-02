@@ -244,24 +244,31 @@ void Route::setSchedule(ProblemData const &data, Activities const &activities)
                             size_t trip,
                             Duration early,
                             Duration late,
-                            Duration service)
+                            Duration service,
+                            Duration prevTimeWarp = 0)
     {
         auto const wait = std::max<Duration>(early - now, 0);
-        auto const tw = std::max<Duration>(now - late, 0);
-
         now += wait;
+
+        auto const tw = std::max<Duration>(now - late, 0);
         now -= tw;
 
-        schedule_.emplace_back(activity, trip, now, now + service, wait, tw);
+        schedule_.emplace_back(
+            activity, trip, now, now + service, wait, prevTimeWarp + tw);
 
         now += service;
     };
 
+    // Apply the vehicle's latest start before waiting for the depot to open.
+    auto const startTimeWarp = std::max<Duration>(now - vehData.startLate, 0);
+    now -= startTimeWarp;
+
     handle({Activity::ActivityType::DEPOT, vehData.startDepot},
            0,
-           std::max(start.twEarly, std::min(releaseTime_, start.twLate)),
-           std::min(start.twLate, vehData.startLate),
-           start.serviceDuration);
+           start.twEarly,
+           start.twLate,
+           start.serviceDuration,
+           startTimeWarp);
 
     size_t prevLoc = start.location;
     for (size_t tripIdx = 0; auto const &activity : activities)
@@ -276,7 +283,7 @@ void Route::setSchedule(ProblemData const &data, Activities const &activities)
 
             handle(activity,
                    tripIdx,
-                   std::max(depot.twEarly, std::min(releaseTime, depot.twLate)),
+                   std::max(depot.twEarly, releaseTime),
                    depot.twLate,
                    depot.serviceDuration);
 
@@ -333,8 +340,8 @@ void Route::setSchedule(ProblemData const &data, Activities const &activities)
     now += durations(prevLoc, end.location);
     handle({Activity::ActivityType::DEPOT, vehData.endDepot},
            releaseTimes.size(),
-           end.twEarly,
-           end.twLate,
+           std::max(end.twEarly, vehData.twEarly),
+           std::min(end.twLate, vehData.twLate),
            0);
 }
 

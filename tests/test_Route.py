@@ -337,6 +337,8 @@ def test_route_shift_duration(
     # 14'056 + 6'221 = 20'277.
     route = Route(data, [0, 1], vehicle_type=0)
     assert_equal(route.time_warp(), expected)
+    assert_equal(route[-1].end_time, route.end_time())
+    assert_equal(sum(act.time_warp for act in route), expected)
 
 
 def test_distance_duration_cost_calculations(ok_small):
@@ -426,6 +428,28 @@ def test_route_schedule(ok_small, visits: list[int]):
 
     time_warp = sum(activity.time_warp for activity in schedule)
     assert_equal(time_warp, route.time_warp())
+
+
+def test_schedule_release_after_reload_depot_closes(ok_small_multiple_trips):
+    """
+    Tests that waiting for a release after depot closing must affect the
+    schedule's waiting and time warp, just as it does the route totals.
+    """
+    data = ok_small_multiple_trips.replace(
+        clients=[
+            ok_small_multiple_trips.client(0),
+            Client(2, delivery=[0], release_time=50_000),
+        ],
+        depots=[Depot(0, tw_late=45_000)],
+    )
+
+    # We arrive at D0 at 24_586, wait until C1's release at 50_000, and then
+    # warp back to 45_000.
+    route = Route(data, map(Activity, ["C0", "D0", "C1"]), 0)
+    assert_equal(route[2].wait_duration, 50_000 - 24_586)
+    assert_equal(route[2].time_warp, 5_000)
+    assert_equal(sum(a.wait_duration for a in route), route.wait_duration())
+    assert_equal(sum(act.time_warp for act in route), route.time_warp())
 
 
 def test_route_schedule_wait_duration():

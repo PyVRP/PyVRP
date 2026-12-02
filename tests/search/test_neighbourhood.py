@@ -336,7 +336,22 @@ def test_mixed_client_shipments(small_shipments):
     assert_equal(neighbours[Activity("C0")][0], Activity("L0"))
     assert_equal(neighbours[Activity("L0")][0], Activity("C0"))
 
-    # The neighbourhood can contain all other shipments and clients. In this
-    # case, there is always one other client, and three other shipments. Thus,
-    # a total of seven activities can be in the neighbourhood.
-    assert_equal(len(neighbours[Activity("C0")]), 7)
+    # Each shipment can have two clients and six other shipment activities as
+    # neighbours. Client neighbourhoods use the same size limit.
+    for neighbourhood in neighbours.values():
+        assert_equal(len(neighbourhood), 8)
+
+
+def test_one_client_and_one_shipment_have_neighbours(small_shipments):
+    """
+    Tests that a mixed instance with one client and one shipment have non-empty
+    neighbourhoods.
+    """
+    data = small_shipments.replace(
+        clients=[Client(2, delivery=[0])],
+        shipments=[small_shipments.shipment(0)],
+    )
+
+    neighbours = compute_neighbours(data)
+    assert_equal(len(neighbours[Activity("C0")]), 1)
+    assert_equal(len(neighbours[Activity("L0")]), 1)
