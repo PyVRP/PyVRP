@@ -70,8 +70,8 @@ void Route::validate(ProblemData const &data,
                 throw std::invalid_argument(msg.str());
             }
 
-            if (std::find(vehData.reloadDepots.begin(),
-                          vehData.reloadDepots.end(),
+            if (std::find(vehData.reloadDepots.begin(),  // reload depot must be
+                          vehData.reloadDepots.end(),    // an allowed depot
                           activity.idx())
                 == vehData.reloadDepots.end())
             {
