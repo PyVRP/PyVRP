@@ -43,16 +43,17 @@ void SearchSpace::setNeighbours(Neighbours neighbours)
 
     for (auto const &[activity, neighbourhood] : neighbours)
     {
-        for (auto const &item : neighbourhood)
+        for (auto const &neighbour : neighbourhood)
         {
-            auto const key
-                = item.isDelivery()
-                      ? Activity(Activity::ActivityType::PICKUP, item.idx())
-                      : item;
+            auto const key = neighbour.isDelivery()
+                                 ? Activity(Activity::ActivityType::PICKUP,
+                                            neighbour.idx())
+                                 : neighbour;
+
             if (!neighbours.contains(key))
             {
                 std::ostringstream msg;
-                msg << "Invalid neighbour " << item << " of " << activity
+                msg << "Invalid neighbour " << neighbour << " of " << activity
                     << ".";
                 throw std::runtime_error(msg.str());
             }
