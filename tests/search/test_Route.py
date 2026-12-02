@@ -1029,6 +1029,28 @@ def test_multi_trip_with_release_times():
     assert_equal(after.time_warp(), 0)
 
 
+def test_duration_prefix_with_late_release(ok_small_multi_depot):
+    """
+    Tests that the prefix duration cache accounts for a release time after the
+    reload depot's time window closes.
+    """
+    clients = ok_small_multi_depot.clients()
+    clients[1] = Client(3, delivery=[3], release_time=16_000)
+
+    data = ok_small_multi_depot.replace(
+        clients=clients,
+        depots=[Depot(0), Depot(1, tw_late=15_000)],
+        vehicle_types=[VehicleType(2, capacity=[10], reload_depots=[1])],
+    )
+
+    # C1's release time is 16_000, while D1 closes at 15_000. The prefix at the
+    # end depot must retain the resulting 1_000 time warp.
+    route = make_search_route(data, ["C0", "D1", "C1"])
+    before = route.duration_before(len(route) - 1)
+    assert_equal(before.duration(), route.duration())
+    assert_equal(before.time_warp(), 1_000)
+
+
 def test_multi_trip_duration_caches(ok_small_multiple_trips):
     """
     Tests that the route duration caches correctly account for reload depots.

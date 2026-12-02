@@ -262,7 +262,8 @@ void Route::update()
         switch (node->type())
         {
         case Activity::ActivityType::DEPOT:
-            durAt[idx] = {data.depot(node->idx()), 0};
+            // A reload's window and service belong to the following trip.
+            durAt[idx] = {};
             break;
 
         case Activity::ActivityType::CLIENT:
@@ -292,10 +293,11 @@ void Route::update()
 
         if (nodes[prev]->isReloadDepot())
         {
-            // Then we need to first account for depot service before we merge
-            // with the idx segment.
+            // Apply the shared depot's window to the next trip, so a late
+            // release time can incur time warp at departure.
             auto const &depot = data.depot(nodes[prev]->idx());
-            before = DurationSegment::merge(before, {depot.serviceDuration});
+            before = DurationSegment::merge(before,
+                                            {depot, depot.serviceDuration});
         }
 
         auto const edgeDur = durations(locations[prev], locations[idx]);
@@ -310,19 +312,16 @@ void Route::update()
         auto after = nodes[next]->isReloadDepot()
                          ? durAfter[next].finaliseFront()
                          : durAfter[next];
+        auto at = durAt[idx];
 
         if (nodes[idx]->isReloadDepot())
         {
-            // This is not entirely correct logically, since we now do service
-            // at idx after already travelling to next, but that's OK since
-            // we're essentially using the trick of adding service to the
-            // outgoing edge.
             auto const &depot = data.depot(nodes[idx]->idx());
-            after = DurationSegment::merge({depot.serviceDuration}, after);
+            at = {depot, depot.serviceDuration};
         }
 
         auto const edgeDur = durations(locations[idx], locations[next]);
-        durAfter[idx] = DurationSegment::merge(edgeDur, durAt[idx], after);
+        durAfter[idx] = DurationSegment::merge(edgeDur, at, after);
     }
 
     // Load.

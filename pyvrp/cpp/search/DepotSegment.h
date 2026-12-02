@@ -49,7 +49,7 @@ public:
 
     pyvrp::DurationSegment duration([[maybe_unused]] size_t profile) const
     {
-        return {depot_, 0};  // service is handled while evaluating proposal
+        return {};  // time window and service are handled by the proposal
     }
 
     pyvrp::LoadSegment load([[maybe_unused]] size_t dimension) const

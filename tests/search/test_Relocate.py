@@ -419,6 +419,34 @@ def test_bug_release_time_shift_time_windows():
     assert_allclose(op.evaluate(route1[1], route2[0], cost_eval), (0, False))
 
 
+def test_relocate_with_late_release_after_reload(ok_small_multi_depot):
+    """
+    Tests a bug where moving C2 did not preserve time warp caused by C1's
+    release time. Earlier this would evaluate as an improving move.
+    """
+    clients = ok_small_multi_depot.clients()
+    clients[1] = Client(3, delivery=[3], release_time=16_000)
+
+    data = ok_small_multi_depot.replace(
+        clients=clients,
+        depots=[Depot(0), Depot(1, tw_late=15_000)],
+        vehicle_types=[VehicleType(2, capacity=[10], reload_depots=[1])],
+    )
+
+    # C1 is released at 16_000, after D1's closing time window of 15_000. So
+    # there's time warp on the second trip.
+    route1 = make_search_route(data, ["C0", "D1", "C1", "C2"])
+    route2 = make_search_route(data, [])
+
+    # Relocating C2 to the empty route does not clear this time warp, since C1
+    # is still on the trip.
+    op = Relocate1(data)
+    cost_eval = CostEvaluator([0], 10, 0)
+    delta, should_apply = op.evaluate(route1[4], route2[0], cost_eval)
+    assert_(delta >= 0)
+    assert_(not should_apply)
+
+
 def test_empty_route_delta_cost_bug():
     """
     Tests that a bug identified in #853 has been fixed. The bug caused empty

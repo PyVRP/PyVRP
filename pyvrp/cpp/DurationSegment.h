@@ -271,12 +271,11 @@ Duration DurationSegment::duration() const
 
 Duration DurationSegment::timeWarp(Duration maxDuration) const
 {
-    auto const timeWarp = cumTimeWarp_ + timeWarp_;
-    auto const netDuration = duration() - timeWarp;
+    auto const timeWarp = cumTimeWarp_ + timeWarp_
+                          + std::max<Duration>(releaseTime_ - startLate_, 0);
 
+    auto const netDuration = duration() - timeWarp;
     return timeWarp
-           // Additional time warp from having to wait until release time.
-           + std::max<Duration>(releaseTime_ - startLate_, 0)
            // Max duration constraint applies only to net route duration,
            // subtracting existing time warp. Use ternary to avoid underflow.
            + (netDuration > maxDuration ? netDuration - maxDuration : 0);
