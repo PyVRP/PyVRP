@@ -55,11 +55,13 @@ def test_shuffle(ok_small):
 
 def test_shuffle_max_size(ok_small):
     """
-    Tests shuffling when the inclusive range size exceeds MAX_SIZE.
+    Tests shuffling when the inclusive range size exceeds MAX_SIZE. Previously
+    this would overflow and crash.
     """
-    manager = PerturbationManager(ok_small, PerturbationParams(0, MAX_SIZE))
-    manager.shuffle(RandomNumberGenerator(seed=42))
-
+    params = PerturbationParams(0, MAX_SIZE)
+    manager = PerturbationManager(ok_small, params)
+    rng = RandomNumberGenerator(seed=42)
+    manager.shuffle(rng)
     assert_(0 <= manager.num_perturbations() <= MAX_SIZE)
 
 
