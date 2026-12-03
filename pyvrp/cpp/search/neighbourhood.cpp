@@ -51,6 +51,13 @@ byProximity(ProblemData const &data,
     if (numNeighbours == 0)
         return prox;
 
+    std::vector<Cost> prizes(numClients + 2 * numShipments);
+    for (size_t idx = 0; idx != numClients; ++idx)
+        prizes[idx] = data.client(idx).prize;
+    for (size_t idx = 0; idx != numShipments; ++idx)
+        prizes[numClients + idx] = prizes[numClients + numShipments + idx]
+            = data.shipment(idx).prize;
+
     // We only consider vehicle types with different cost profiles, that is,
     // different unit costs and/or matrix profiles.
     std::vector<VehicleType const *> vehicleTypes;
@@ -107,8 +114,13 @@ byProximity(ProblemData const &data,
         return std::pair{forward, reverse};
     };
 
-    auto const consider = [](auto &heap, Candidate const &candidate)
+    auto const consider = [&prizes](auto &heap, Candidate candidate)
     {
+        // Subtract the candidate's prize after symmetrising proximity, while
+        // preserving the exclusion of infeasible or same-group pairs.
+        if (candidate.first != std::numeric_limits<Cost>::max())
+            candidate.first -= prizes[candidate.second];
+
         if (candidate < heap.front())  // replace worst in heap with candidate
         {                              // if candidate is better
             std::pop_heap(heap.begin(), heap.end());

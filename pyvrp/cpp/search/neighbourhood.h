@@ -33,6 +33,8 @@ namespace pyvrp::search
  *     in at least one routing profile used by vehicles, for each arc.
  *     Otherwise proximity remains
  *     directional, so a missing arc is not made closer by its reverse arc.
+ *     Candidate prizes are subtracted afterwards, so the final scores can
+ *     differ by direction even when proximity is symmetric.
  *
  * Raises
  * ------
@@ -54,6 +56,8 @@ struct NeighbourhoodParams
 
 /**
  * Computes neighbours defining the neighbourhood for a problem instance.
+ * The candidate activity's prize is subtracted from its proximity. Both steps
+ * of a shipment use the shipment's prize.
  */
 std::unordered_map<Activity, std::vector<Activity>>
 computeNeighbours(ProblemData const &data, NeighbourhoodParams const &params);

@@ -7,6 +7,7 @@ from pyvrp import (
     Client,
     Depot,
     Location,
+    MutuallyExclusiveGroup,
     ProblemData,
     Shipment,
     VehicleType,
@@ -258,6 +259,133 @@ def test_proximity_with_prizes(prize_collecting):
     count_19 = sum(Activity("C19") in n for n in neighbours.values())
     count_35 = sum(Activity("C35") in n for n in neighbours.values())
     assert_(count_19 > count_35)
+
+
+@pytest.mark.parametrize("symmetric", [False, True])
+@pytest.mark.parametrize(("prize", "expected"), [(0, "C1"), (10, "C2")])
+def test_candidate_prize_after_symmetric_proximity(symmetric, prize, expected):
+    """
+    The candidate's prize offsets proximity without leaking the source prize.
+    """
+    distances = np.full((4, 4), 1_000, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[1, 2], distances[2, 1] = 50, 60
+    distances[1, 3] = 55
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(4)],
+        clients=[Client(1, prize=100), Client(2), Client(3, prize=prize)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1, symmetric))
+    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
+
+
+@pytest.mark.parametrize("step", ["L", "U"])
+@pytest.mark.parametrize(("prize", "preferred"), [(5, False), (7, True)])
+def test_client_neighbours_use_full_shipment_prize(step, prize, preferred):
+    """
+    Either shipment endpoint receives the full shipment prize, exactly once.
+    """
+    distances = np.full((5, 5), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[1, 2] = distances[2, 1] = 2
+    location = 3 if step == "L" else 4
+    distances[1, location] = distances[location, 1] = 8
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(5)],
+        clients=[Client(1), Client(2)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        shipments=[Shipment(3, 4, prize=prize)],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    expected = f"{step}0" if preferred else "C1"
+    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
+
+
+@pytest.mark.parametrize("source_location", [1, 2])
+@pytest.mark.parametrize("step", ["L", "U"])
+@pytest.mark.parametrize(("prize", "preferred"), [(5, False), (7, True)])
+def test_shipment_neighbours_use_candidate_prize(
+    source_location, step, prize, preferred
+):
+    """
+    Shipment rows use either source step and subtract the target's prize once.
+    """
+    distances = np.full((7, 7), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    location = 3 if step == "L" else 4
+    distances[source_location, location] = 8
+    distances[location, source_location] = 8
+    distances[1, 5] = distances[5, 1] = 2
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(7)],
+        clients=[],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        shipments=[
+            Shipment(1, 2, prize=200),
+            Shipment(3, 4, prize=prize),
+            Shipment(5, 6),
+        ],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    expected = f"{step}1" if preferred else "L2"
+    assert_equal(neighbours[Activity("L0")], [Activity(expected)])
+    reverse = "L0" if source_location == 1 else "U0"
+    assert_equal(neighbours[Activity("L1")], [Activity(reverse)])
+
+
+def test_high_prize_clients_are_not_crowded_out_by_shipments():
+    """
+    Many colocated low-prize shipments must leave room for valuable clients.
+    """
+    distances = np.array([[0, 1, 1], [1, 0, 10], [1, 10, 0]])
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(3)],
+        clients=[Client(1, prize=10_000), Client(2, prize=10_000)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        shipments=[Shipment(1, 1, prize=1) for _ in range(30)],
+    )
+    neighbours = compute_neighbours(data)
+    assert_equal(len(neighbours[Activity("C0")]), 50)
+    assert_equal(neighbours[Activity("C0")][0], Activity("C1"))
+    assert_equal(
+        neighbours[Activity("L0")][:2], [Activity("C0"), Activity("C1")]
+    )
+
+
+def test_prizes_preserve_group_exclusions():
+    """
+    Even the largest prize must not promote a same-group candidate.
+    """
+    distances = np.full((4, 4), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(4)],
+        clients=[
+            Client(1, group=0, required=False),
+            Client(2, group=0, prize=np.finfo(float).max, required=False),
+            Client(3),
+        ],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        groups=[MutuallyExclusiveGroup([0, 1])],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
 
 
 def test_proximity_with_mutually_exclusive_groups(
