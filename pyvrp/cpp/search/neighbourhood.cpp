@@ -74,14 +74,14 @@ byProximity(ProblemData const &data,
     auto const arcCost = [&](auto const &from, auto const &to)
     {
         auto best = std::numeric_limits<Cost>::max();
-        bool exists = false;
         for (auto const *vehType : vehicleTypes)
         {
             auto const &dists = data.distanceMatrix(vehType->profile);
             auto const &durs = data.durationMatrix(vehType->profile);
             auto const edgeDur = durs(from.location, to.location);
             auto const edgeDist = dists(from.location, to.location);
-            exists |= edgeDist < MAX_VALUE && edgeDur < MAX_VALUE;
+            if (edgeDist >= MAX_VALUE || edgeDur >= MAX_VALUE)
+                continue;  // this directed arc is missing
 
             if (from.serviceDuration + edgeDur > to.twLate - from.twEarly)
                 continue;  // this edge is not feasible
@@ -98,17 +98,17 @@ byProximity(ProblemData const &data,
             best = std::min(best, cost);
         }
 
-        return std::pair{best, exists};
+        return best;
     };
 
     auto const proximity = [&](auto const &from, auto const &to)
     {
-        auto [forward, forwardExists] = arcCost(from, to);
-        auto [reverse, reverseExists] = arcCost(to, from);
+        auto forward = arcCost(from, to);
+        auto reverse = arcCost(to, from);
 
-        // A cheap reverse arc should not improve the proximity of a missing
-        // forward arc. Presence is checked across profiles used by vehicles.
-        if (params.symmetricProximity && forwardExists && reverseExists)
+        // Neighbours are move candidates: either arc can make a pair useful.
+        // For example, relocating U after V uses the arc (V, U), not (U, V).
+        if (params.symmetricProximity)
             forward = reverse = std::min(forward, reverse);
 
         return std::pair{forward, reverse};

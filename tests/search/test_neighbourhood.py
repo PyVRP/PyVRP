@@ -117,9 +117,10 @@ def test_more_neighbours_than_instance_size(rc208):
 
 
 @pytest.mark.parametrize("missing_matrix", ["distance", "duration"])
-def test_symmetric_proximity_does_not_promote_missing_arc(missing_matrix):
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_symmetric_proximity_includes_one_way_pairs(missing_matrix, symmetric):
     """
-    C1's cheap reverse arc must not crowd C0's usable outgoing arc out.
+    A one-way arc admits the pair, including moves that use the reverse order.
     """
     distances = np.full((4, 4), 100, dtype=int)
     np.fill_diagonal(distances, 0)
@@ -136,8 +137,10 @@ def test_symmetric_proximity_does_not_promote_missing_arc(missing_matrix):
         distance_matrices=[distances],
         duration_matrices=[durations],
     )
-    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
-    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
+    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
+    neighbours = compute_neighbours(data, params)
+    expected = "C1" if symmetric else "C2"
+    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
     assert_equal(neighbours[Activity("C1")], [Activity("C0")])
 
 
@@ -145,15 +148,14 @@ def test_symmetric_proximity_does_not_promote_missing_arc(missing_matrix):
 @pytest.mark.parametrize("symmetric", [False, True])
 def test_symmetric_proximity_used_profiles(use_other_profile, symmetric):
     """
-    An arc in another profile permits symmetry only if that profile is used.
+    A one-way pair in another profile is considered only if it is used.
     """
     distances = np.full((4, 4), 100, dtype=int)
     np.fill_diagonal(distances, 0)
-    distances[1, 2] = MAX_VALUE
-    distances[2, 1] = 1
+    distances[1, 2] = distances[2, 1] = MAX_VALUE
     distances[1, 3] = distances[3, 1] = 10
     other_distances = distances.copy()
-    other_distances[1, 2] = 20
+    other_distances[1, 2] = 1
     vehicles = [VehicleType(profile=0)]
     if use_other_profile:
         vehicles.append(VehicleType(profile=1))
@@ -167,13 +169,16 @@ def test_symmetric_proximity_used_profiles(use_other_profile, symmetric):
     )
     params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
     neighbours = compute_neighbours(data, params)
-    expected = "C1" if symmetric and use_other_profile else "C2"
+    expected = "C1" if use_other_profile else "C2"
     assert_equal(neighbours[Activity("C0")], [Activity(expected)])
+    reverse = "C0" if symmetric and use_other_profile else "C2"
+    assert_equal(neighbours[Activity("C1")], [Activity(reverse)])
 
 
-def test_symmetric_proximity_missing_client_shipment_arc():
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_symmetric_proximity_one_way_client_shipment_arc(symmetric):
     """
-    A missing arc to a pickup must not be made cheap by the reverse arc.
+    A pickup's reverse arc makes it useful as a move candidate.
     """
     distances = np.full((6, 6), 100, dtype=int)
     np.fill_diagonal(distances, 0)
@@ -189,13 +194,16 @@ def test_symmetric_proximity_missing_client_shipment_arc():
         duration_matrices=[distances],
         shipments=[Shipment(2, 3), Shipment(4, 5)],
     )
-    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
-    assert_equal(neighbours[Activity("C0")], [Activity("L1")])
+    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
+    neighbours = compute_neighbours(data, params)
+    expected = "L0" if symmetric else "L1"
+    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
 
 
-def test_symmetric_proximity_missing_shipment_shipment_arcs():
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_symmetric_proximity_one_way_shipment_shipment_arcs(symmetric):
     """
-    Shipment proximity applies the missing-arc guard to both source steps.
+    Either source step can make a one-way shipment pair useful.
     """
     distances = np.full((5, 5), 100, dtype=int)
     np.fill_diagonal(distances, 0)
@@ -212,20 +220,47 @@ def test_symmetric_proximity_missing_shipment_shipment_arcs():
         duration_matrices=[distances],
         shipments=[Shipment(1, 2), Shipment(3, 4)],
     )
-    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
-    assert_equal(neighbours[Activity("L0")], [Activity("U1")])
+    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
+    neighbours = compute_neighbours(data, params)
+    expected = "L1" if symmetric else "U1"
+    assert_equal(neighbours[Activity("L0")], [Activity(expected)])
+
+
+@pytest.mark.parametrize("missing_matrix", ["distance", "duration"])
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_missing_pair_cannot_be_promoted_by_prize(missing_matrix, symmetric):
+    """
+    A large prize must not promote a pair with both directions missing.
+    """
+    distances = np.full((4, 4), 10, dtype=int)
+    np.fill_diagonal(distances, 0)
+    durations = distances.copy()
+    matrix = distances if missing_matrix == "distance" else durations
+    matrix[1, 2] = matrix[2, 1] = MAX_VALUE
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(4)],
+        clients=[Client(1), Client(2, prize=2 * MAX_VALUE), Client(3)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[durations],
+    )
+    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
+    neighbours = compute_neighbours(data, params)
+    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
 
 
 def test_proximity_with_large_durations(small_cvrp):
     """
     Tests that proximity handles overflow in arrival and underflow in waiting.
     """
-    # Between clients, the old calculation computed 0 - _INT_MAX - _INT_MAX,
-    # which underflows. Actual waiting is zero.
-    durations = np.full_like(small_cvrp.duration_matrix(0), _INT_MAX)
+    # Between clients, the old calculation computed 0 - _INT_MAX - duration,
+    # which underflows even with duration below the missing-arc sentinel.
+    # Actual waiting is zero.
+    durations = np.full_like(small_cvrp.duration_matrix(0), MAX_VALUE - 1)
     np.fill_diagonal(durations, 0)
 
-    # C0's earliest arrival anywhere is at _INT_MAX + _INT_MAX: that's
+    # C0's earliest arrival anywhere is at _INT_MAX + MAX_VALUE - 1: that's
     # infeasible and overflows.
     clients = small_cvrp.clients()
     clients[0] = Client(clients[0].location, [0], tw_early=_INT_MAX)
