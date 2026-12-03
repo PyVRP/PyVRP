@@ -11,6 +11,7 @@ from pyvrp import (
     Shipment,
     VehicleType,
 )
+from pyvrp.constants import MAX_VALUE
 from pyvrp.search import NeighbourhoodParams, compute_neighbours
 
 _INT_MAX = np.iinfo(np.int64).max
@@ -112,6 +113,106 @@ def test_more_neighbours_than_instance_size(rc208):
 
     for neighb in neighbours.values():
         assert_equal(len(neighb), rc208.num_clients - 1)
+
+
+@pytest.mark.parametrize("missing_matrix", ["distance", "duration"])
+def test_symmetric_proximity_does_not_promote_missing_arc(missing_matrix):
+    """
+    C1's cheap reverse arc must not crowd C0's usable outgoing arc out.
+    """
+    distances = np.full((4, 4), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[2, 1] = 1
+    distances[1, 3] = distances[3, 1] = 10
+    durations = distances.copy()
+    matrix = distances if missing_matrix == "distance" else durations
+    matrix[1, 2] = MAX_VALUE
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(4)],
+        clients=[Client(1), Client(2), Client(3)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[durations],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
+    assert_equal(neighbours[Activity("C1")], [Activity("C0")])
+
+
+@pytest.mark.parametrize("use_other_profile", [False, True])
+@pytest.mark.parametrize("symmetric", [False, True])
+def test_symmetric_proximity_used_profiles(use_other_profile, symmetric):
+    """
+    An arc in another profile permits symmetry only if that profile is used.
+    """
+    distances = np.full((4, 4), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[1, 2] = MAX_VALUE
+    distances[2, 1] = 1
+    distances[1, 3] = distances[3, 1] = 10
+    other_distances = distances.copy()
+    other_distances[1, 2] = 20
+    vehicles = [VehicleType(profile=0)]
+    if use_other_profile:
+        vehicles.append(VehicleType(profile=1))
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(4)],
+        clients=[Client(1), Client(2), Client(3)],
+        depots=[Depot(0)],
+        vehicle_types=vehicles,
+        distance_matrices=[distances, other_distances],
+        duration_matrices=[distances, other_distances],
+    )
+    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
+    neighbours = compute_neighbours(data, params)
+    expected = "C1" if symmetric and use_other_profile else "C2"
+    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
+
+
+def test_symmetric_proximity_missing_client_shipment_arc():
+    """
+    A missing arc to a pickup must not be made cheap by the reverse arc.
+    """
+    distances = np.full((6, 6), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[1, 2] = MAX_VALUE
+    distances[2, 1] = 1
+    distances[1, 4] = distances[4, 1] = 10
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(6)],
+        clients=[Client(1)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        shipments=[Shipment(2, 3), Shipment(4, 5)],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("L1")])
+
+
+def test_symmetric_proximity_missing_shipment_shipment_arcs():
+    """
+    Shipment proximity applies the missing-arc guard to both source steps.
+    """
+    distances = np.full((5, 5), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    for source in [1, 2]:
+        distances[source, 3] = MAX_VALUE
+        distances[3, source] = 1
+        distances[source, 4] = distances[4, source] = 10
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(5)],
+        clients=[],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        shipments=[Shipment(1, 2), Shipment(3, 4)],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("L0")], [Activity("U1")])
 
 
 def test_proximity_with_large_durations(small_cvrp):

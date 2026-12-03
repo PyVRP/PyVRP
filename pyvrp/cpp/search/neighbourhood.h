@@ -28,8 +28,11 @@ namespace pyvrp::search
  *     Number of activities in each granular neighbourhood. This parameter
  *     determines the size of the overall neighbourhood.
  * symmetric_proximity
- *     Whether to calculate a symmetric proximity matrix. This ensures edge
- *     :math:`(i, j)` is given the same weight as :math:`(j, i)`.
+ *     Whether to use the same proximity for both directions when both arcs
+ *     have distance and duration below :const:`~pyvrp.constants.MAX_VALUE`
+ *     in at least one routing profile used by vehicles, for each arc.
+ *     Otherwise proximity remains
+ *     directional, so a missing arc is not made closer by its reverse arc.
  *
  * Raises
  * ------

@@ -1,4 +1,5 @@
 #include "neighbourhood.h"
+#include "constants.h"
 
 #include <algorithm>
 #include <cassert>
@@ -11,6 +12,7 @@
 using pyvrp::Activity;
 using pyvrp::Cost;
 using pyvrp::Duration;
+using pyvrp::MAX_VALUE;
 using pyvrp::ProblemData;
 using pyvrp::VehicleType;
 using pyvrp::search::NeighbourhoodParams;
@@ -65,11 +67,14 @@ byProximity(ProblemData const &data,
     auto const arcCost = [&](auto const &from, auto const &to)
     {
         auto best = std::numeric_limits<Cost>::max();
+        bool exists = false;
         for (auto const *vehType : vehicleTypes)
         {
             auto const &dists = data.distanceMatrix(vehType->profile);
             auto const &durs = data.durationMatrix(vehType->profile);
             auto const edgeDur = durs(from.location, to.location);
+            auto const edgeDist = dists(from.location, to.location);
+            exists |= edgeDist < MAX_VALUE && edgeDur < MAX_VALUE;
 
             if (from.serviceDuration + edgeDur > to.twLate - from.twEarly)
                 continue;  // this edge is not feasible
@@ -79,15 +84,27 @@ byProximity(ProblemData const &data,
             auto const minDur = std::max(edgeDur, gap - from.serviceDuration);
             auto const minWait = minDur - edgeDur;
             auto const cost
-                = vehType->unitDistanceCost
-                      * static_cast<Cost>(dists(from.location, to.location))
+                = vehType->unitDistanceCost * static_cast<Cost>(edgeDist)
                   + vehType->unitDurationCost * static_cast<Cost>(minDur)
                   + Cost(params.weightWaitTime * static_cast<double>(minWait));
 
             best = std::min(best, cost);
         }
 
-        return best;
+        return std::pair{best, exists};
+    };
+
+    auto const proximity = [&](auto const &from, auto const &to)
+    {
+        auto [forward, forwardExists] = arcCost(from, to);
+        auto [reverse, reverseExists] = arcCost(to, from);
+
+        // A cheap reverse arc should not improve the proximity of a missing
+        // forward arc. Presence is checked across profiles used by vehicles.
+        if (params.symmetricProximity && forwardExists && reverseExists)
+            forward = reverse = std::min(forward, reverse);
+
+        return std::pair{forward, reverse};
     };
 
     auto const consider = [](auto &heap, Candidate const &candidate)
@@ -121,12 +138,8 @@ byProximity(ProblemData const &data,
                     // one can be in the solution at any time.
                     if (!from.group || from.group != to.group)
                     {
-                        forward = arcCost(from, to);
-                        reverse = arcCost(to, from);
+                        std::tie(forward, reverse) = proximity(from, to);
                     }
-
-                    if (params.symmetricProximity)
-                        forward = reverse = std::min(forward, reverse);
 
                     consider(prox[client], {forward, other});
                     consider(prox[other], {reverse, client});
@@ -146,17 +159,10 @@ byProximity(ProblemData const &data,
                      ++idx)
                 {
                     auto const &to = data.shipment(idx);
-                    auto toPickup = arcCost(from, to.pickup);
-                    auto fromPickup = arcCost(to.pickup, from);
-                    auto toDelivery = arcCost(from, to.delivery);
-                    auto fromDelivery = arcCost(to.delivery, from);
-
-                    if (params.symmetricProximity)
-                    {
-                        toPickup = fromPickup = std::min(toPickup, fromPickup);
-                        toDelivery = fromDelivery
-                            = std::min(toDelivery, fromDelivery);
-                    }
+                    auto const [toPickup, fromPickup]
+                        = proximity(from, to.pickup);
+                    auto const [toDelivery, fromDelivery]
+                        = proximity(from, to.delivery);
 
                     auto const pickup = numClients + idx;
                     auto const delivery = pickup + numShipments;
@@ -188,18 +194,10 @@ byProximity(ProblemData const &data,
                          {std::pair{from.pickup, pickup1},
                           std::pair{from.delivery, pickup1 + numShipments}})
                     {
-                        auto step2pickup = arcCost(fromStep, to.pickup);
-                        auto pickup2step = arcCost(to.pickup, fromStep);
-                        auto step2delivery = arcCost(fromStep, to.delivery);
-                        auto delivery2step = arcCost(to.delivery, fromStep);
-
-                        if (params.symmetricProximity)
-                        {
-                            step2pickup = pickup2step
-                                = std::min(step2pickup, pickup2step);
-                            step2delivery = delivery2step
-                                = std::min(step2delivery, delivery2step);
-                        }
+                        auto const [step2pickup, pickup2step]
+                            = proximity(fromStep, to.pickup);
+                        auto const [step2delivery, delivery2step]
+                            = proximity(fromStep, to.delivery);
 
                         toPickup = std::min(toPickup, step2pickup);
                         toDelivery = std::min(toDelivery, step2delivery);
