@@ -104,8 +104,10 @@ std::pair<Cost, bool> Swap<N, M>::evaluate(Route::Node *U,
         // are adjacent the move is not well-defined.
         return std::make_pair(0, false);
 
+    // Client and shipment indices can coincide, so use type to break ties.
     if constexpr (N == M)  // symmetric, so only have to evaluate this once
-        if (U->idx() >= V->idx())
+        if (U->idx() > V->idx()
+            || (U->idx() == V->idx() && U->type() >= V->type()))
             return std::make_pair(0, false);
 
     Cost deltaCost = 0;

@@ -9,6 +9,7 @@ from pyvrp import (
     Location,
     ProblemData,
     RandomNumberGenerator,
+    Shipment,
     Solution,
     VehicleType,
 )
@@ -405,3 +406,28 @@ def test_swap_shipment(small_shipments):
 
     assert_equal(route.distance(), 58_645)
     assert_equal(str(route), "L1 U1 L3 U3 L2 U2 L0 U0")
+
+
+def test_swap_should_not_skip_same_index_shipment_clients(ok_small):
+    """
+    Client and shipment indices can coincide. A symmetric swap between them
+    must still be evaluated in one direction.
+    """
+    data = ok_small.replace(shipments=[Shipment(3, 4, amount=[0])])
+
+    route1 = make_search_route(data, ["C0", "C1"])
+    route2 = make_search_route(data, ["L0", "U0", "C2"])
+    assert_equal(route1.distance() + route2.distance(), 11_141)
+
+    op = Swap22(data)
+    cost_eval = CostEvaluator([0], 0, 0)
+    assert_equal(op.evaluate(route1[1], route2[1], cost_eval), (-697, True))
+    assert_equal(op.evaluate(route2[1], route1[1], cost_eval), (0, False))
+
+    op.apply(route1[1], route2[1])
+    route1.update()
+    route2.update()
+
+    assert_equal(str(route1), "L0 U0")
+    assert_equal(str(route2), "C0 C1 C2")
+    assert_equal(route1.distance() + route2.distance(), 11_141 - 697)

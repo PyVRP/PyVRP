@@ -236,14 +236,12 @@ std::unordered_map<Activity, std::vector<Activity>>
 pyvrp::search::computeNeighbours(ProblemData const &data,
                                  NeighbourhoodParams const &params)
 {
-    // Adjust the neighbourhood size to the minimum of the number of other
-    // clients and shipments, and the default neighbourhood size. We need to
-    // make sure we do not wrap-around in case the there are no clients or
-    // shipments. Since we have both pickup and delivery nodes for shipments,
-    // we count those double.
-    auto const numClients = std::max<size_t>(data.numClients(), 1) - 1;
-    auto const numShipments = std::max<size_t>(2 * data.numShipments(), 2) - 2;
-    auto const maxNeighbours = numClients + numShipments;
+    // Every row excludes its own activity. Pickups also exclude their delivery.
+    // Use the smallest number of available neighbours across rows, and clamp to
+    // avoid underflow when there are no activities.
+    auto const numNodes = data.numClients() + 2 * data.numShipments();
+    size_t const numExcluded = data.numShipments() ? 2 : 1;
+    auto const maxNeighbours = std::max(numNodes, numExcluded) - numExcluded;
     auto const numNeighbours = std::min(params.numNeighbours, maxNeighbours);
 
     auto const idx2activity = [&](size_t idx)

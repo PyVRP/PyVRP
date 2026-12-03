@@ -74,10 +74,9 @@ def minimise_fleet(
             display=False,
             params=params,
         )
-        best = res.best
-        cost_eval = CostEvaluator([0] * data.num_load_dimensions, 0, 0)
 
-        if stop(cost_eval.cost(best)) or not best.is_feasible():
+        best = res.best
+        if not best.is_feasible():
             return feas_fleet
 
         feas_fleet = fleet
@@ -85,6 +84,10 @@ def minimise_fleet(
             # Then we can make a bigger jump because more than one vehicle of
             # the feasible fleet was unused.
             feas_fleet = fleet.replace(num_available=best.num_routes())
+
+        cost_eval = CostEvaluator([0] * data.num_load_dimensions, 0, 0)
+        if stop(cost_eval.cost(best)):
+            return feas_fleet
 
     return feas_fleet
 
