@@ -250,6 +250,32 @@ def test_missing_pair_cannot_be_promoted_by_prize(missing_matrix, symmetric):
     assert_equal(neighbours[Activity("C0")], [Activity("C2")])
 
 
+@pytest.mark.parametrize("incoming", [False, True])
+@pytest.mark.parametrize("present", [False, True])
+def test_missing_direction_adds_only_one_neighbour(incoming, present):
+    """
+    Add only the best connection in a direction that is completely missing.
+    """
+    distances = np.full((7, 7), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[1, 2:] = MAX_VALUE
+    distances[1, 2:4] = [0 if present else 100, 200]
+    distances[2:, 1] = [MAX_VALUE, MAX_VALUE, 1, 2, 3]
+    if incoming:
+        distances = distances.T.copy()
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(7)],
+        clients=[Client(idx) for idx in range(1, 7)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 3))
+    expected = ["C1", "C3", "C4"] if present else ["C3", "C4", "C1"]
+    assert_equal(neighbours[Activity("C0")], [Activity(v) for v in expected])
+
+
 def test_proximity_with_large_durations(small_cvrp):
     """
     Tests that proximity handles overflow in arrival and underflow in waiting.

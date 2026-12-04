@@ -34,6 +34,9 @@ namespace pyvrp::search
  *     A usable arc in either direction can make the pair useful for moves.
  *     Candidate prizes are subtracted afterwards, so the final scores can
  *     differ by direction even when proximity is symmetric.
+ *     With at least two neighbours, a missing incoming or outgoing connection
+ *     is supplied by replacing the worst neighbour with the best candidate
+ *     in that direction, when available. The neighbourhood size is unchanged.
  *
  * Raises
  * ------
