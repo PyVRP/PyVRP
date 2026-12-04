@@ -29,7 +29,7 @@ namespace pyvrp::search
  *     determines the size of the overall neighbourhood.
  * symmetric_proximity
  *     Whether to calculate a symmetric proximity matrix. This ensures edge
- *     :math:`(i, j)` is given the same weight as :math:`(j, i)`. Arcs with
+ *     :math:`(i, j)` is given the same weight as :math:`(j, i)`. Edges with
  *     distance or duration at least :const:`~pyvrp.constants.MAX_VALUE` in
  *     a routing profile are not symmetrised.
  *
