@@ -5,7 +5,7 @@ from pyvrp._pyvrp import TOL as _TOL
 
 TOL = _TOL
 """
-Absolute tolerance for cost comparisons.
+Absolute tolerance for floating-point cost comparisons.
 """
 
 MAX_VALUE = _MAX_VALUE
