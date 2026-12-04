@@ -1,7 +1,12 @@
 import sys
 
 from pyvrp._pyvrp import MAX_VALUE as _MAX_VALUE
-from pyvrp._pyvrp import TOL as TOL
+from pyvrp._pyvrp import TOL as _TOL
+
+TOL = _TOL
+"""
+Absolute tolerance for cost comparisons.
+"""
 
 MAX_VALUE = _MAX_VALUE
 """
