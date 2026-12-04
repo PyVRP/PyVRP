@@ -43,6 +43,7 @@ byProximity(ProblemData const &data,
 {
     auto const numClients = data.numClients();
     auto const numShipments = data.numShipments();
+    auto const maxCost = std::numeric_limits<Cost>::max();
 
     std::vector<std::vector<Candidate>> prox(numClients + numShipments);
     for (auto &row : prox)  // fixed size candidate heaps, as (prox, idx) pairs
@@ -50,11 +51,6 @@ byProximity(ProblemData const &data,
 
     if (numNeighbours == 0)
         return prox;
-
-    auto const numRows = params.symmetricProximity ? prox.size() : 0;
-    std::vector<Candidate> incoming(numRows,
-                                    {std::numeric_limits<Cost>::max(), 0});
-    auto outgoing = incoming;
 
     std::vector<Cost> prizes(numClients + 2 * numShipments);
     for (size_t idx = 0; idx != numClients; ++idx)
@@ -78,7 +74,7 @@ byProximity(ProblemData const &data,
 
     auto const arcCost = [&](auto const &from, auto const &to)
     {
-        auto best = std::numeric_limits<Cost>::max();
+        auto best = maxCost;
         for (auto const *vehType : vehicleTypes)
         {
             auto const &dists = data.distanceMatrix(vehType->profile);
@@ -107,37 +103,31 @@ byProximity(ProblemData const &data,
     };
 
     auto const proximity = [&](auto const &from, auto const &to)
-    { return std::pair{arcCost(from, to), arcCost(to, from)}; };
-
-    auto const consider
-        = [&](size_t source, size_t target, Cost forward, Cost reverse)
     {
-        // Neighbours are move candidates: either arc can make a pair useful.
-        // Keep the best candidate in each direction as a fallback.
-        auto cost
-            = params.symmetricProximity ? std::min(forward, reverse) : forward;
+        auto forward = arcCost(from, to);
+        auto reverse = arcCost(to, from);
 
+        // Neighbours are move candidates: either arc can make a pair useful.
+        // For example, relocating U after V uses the arc (V, U), not (U, V).
+        if (params.symmetricProximity)
+            forward = reverse = std::min(forward, reverse);
+
+        return std::pair{forward, reverse};
+    };
+
+    auto const consider = [&](auto &heap, Candidate candidate)
+    {
         // Subtract the candidate's prize after symmetrising proximity, while
         // preserving the exclusion of infeasible or same-group pairs.
-        if (cost != std::numeric_limits<Cost>::max())
-            cost -= prizes[target];
+        if (candidate.first != maxCost)
+            candidate.first -= prizes[candidate.second];
 
-        Candidate const candidate{cost, target};
-        auto &heap = prox[source];
         if (candidate < heap.front())  // replace worst in heap with candidate
         {                              // if candidate is better
             std::pop_heap(heap.begin(), heap.end());
             heap.back() = candidate;
             std::push_heap(heap.begin(), heap.end());
         }
-
-        if (!params.symmetricProximity)
-            return;
-
-        if (forward != std::numeric_limits<Cost>::max())
-            outgoing[source] = std::min(outgoing[source], candidate);
-        if (reverse != std::numeric_limits<Cost>::max())
-            incoming[source] = std::min(incoming[source], candidate);
     };
 
     // Client-client blocks, including the diagonal's upper triangle. We iterate
@@ -154,18 +144,16 @@ byProximity(ProblemData const &data,
                      ++other)
                 {
                     auto const &to = data.client(other);
-                    auto forward = std::numeric_limits<Cost>::max();
-                    auto reverse = std::numeric_limits<Cost>::max();
+                    auto forward = maxCost;
+                    auto reverse = maxCost;
 
                     // Same group clients should not be neighbours since only
                     // one can be in the solution at any time.
                     if (!from.group || from.group != to.group)
-                    {
                         std::tie(forward, reverse) = proximity(from, to);
-                    }
 
-                    consider(client, other, forward, reverse);
-                    consider(other, client, reverse, forward);
+                    consider(prox[client], {forward, other});
+                    consider(prox[other], {reverse, client});
                 }
             }
 
@@ -189,12 +177,11 @@ byProximity(ProblemData const &data,
 
                     auto const pickup = numClients + idx;
                     auto const delivery = pickup + numShipments;
-                    consider(client, pickup, toPickup, fromPickup);
-                    consider(client, delivery, toDelivery, fromDelivery);
+                    consider(prox[client], {toPickup, pickup});
+                    consider(prox[client], {toDelivery, delivery});
 
                     auto const toClient = std::min(fromPickup, fromDelivery);
-                    auto const fromClient = std::min(toPickup, toDelivery);
-                    consider(pickup, client, toClient, fromClient);
+                    consider(prox[pickup], {toClient, client});
                 }
             }
 
@@ -212,10 +199,8 @@ byProximity(ProblemData const &data,
                     auto const &from = data.shipment(pickup1 - numClients);
                     auto const &to = data.shipment(pickup2 - numClients);
 
-                    auto toPickup = std::numeric_limits<Cost>::max();
-                    auto toDelivery = std::numeric_limits<Cost>::max();
-                    auto fromPickup = std::numeric_limits<Cost>::max();
-                    auto fromDelivery = std::numeric_limits<Cost>::max();
+                    auto toPickup = maxCost;
+                    auto toDelivery = maxCost;
                     for (auto const &[fromStep, idx] :
                          {std::pair{from.pickup, pickup1},
                           std::pair{from.delivery, pickup1 + numShipments}})
@@ -227,35 +212,97 @@ byProximity(ProblemData const &data,
 
                         toPickup = std::min(toPickup, step2pickup);
                         toDelivery = std::min(toDelivery, step2delivery);
-                        fromPickup = std::min(fromPickup, pickup2step);
-                        fromDelivery = std::min(fromDelivery, delivery2step);
 
                         auto const toStep
                             = std::min(pickup2step, delivery2step);
-                        auto const fromStepCost
-                            = std::min(step2pickup, step2delivery);
-                        consider(pickup2, idx, toStep, fromStepCost);
+                        consider(prox[pickup2], {toStep, idx});
                     }
 
-                    consider(pickup1, pickup2, toPickup, fromPickup);
-                    consider(pickup1,
-                             pickup2 + numShipments,
-                             toDelivery,
-                             fromDelivery);
+                    consider(prox[pickup1], {toPickup, pickup2});
+                    consider(prox[pickup1],
+                             {toDelivery, pickup2 + numShipments});
                 }
+
+    for (auto &row : prox)  // from heaps to arrays sorted by proximity
+        std::sort_heap(row.begin(), row.end());
+
+    if (!params.symmetricProximity || numNeighbours < 2)
+        return prox;
+
+    // Check direction coverage after selecting neighbours, keeping the pair
+    // loop free of direction tracking. Most rows need only their first pair.
+    auto const step = [&](size_t idx) -> pyvrp::Shipment::Step
+    {
+        if (idx < numClients)
+        {
+            auto const &client = data.client(idx);
+            return {client.location,
+                    client.twEarly,
+                    client.twLate,
+                    client.serviceDuration};
+        }
+        idx -= numClients;
+        return idx < numShipments ? data.shipment(idx).pickup
+                                  : data.shipment(idx - numShipments).delivery;
+    };
+
+    auto const directed = [&](size_t source, size_t target)
+    {
+        auto const from = step(source);
+        auto const to = step(target);
+        auto forward = arcCost(from, to);
+        auto reverse = arcCost(to, from);
+        if (source >= numClients)
+        {
+            auto const delivery = step(source + numShipments);
+            forward = std::min(forward, arcCost(delivery, to));
+            reverse = std::min(reverse, arcCost(to, delivery));
+        }
+        return std::pair{forward, reverse};
+    };
 
     for (size_t idx = 0; idx != prox.size(); ++idx)
     {
         auto &row = prox[idx];
-        std::sort_heap(row.begin(), row.end());
+        bool hasOutgoing = false;
+        bool hasIncoming = false;
+        for (auto const &[cost, target] : row)
+        {
+            if (cost == maxCost)
+                break;
+            auto const [forward, reverse] = directed(idx, target);
+            hasOutgoing |= forward != maxCost;
+            hasIncoming |= reverse != maxCost;
+            if (hasOutgoing && hasIncoming)
+                break;
+        }
+        if (hasOutgoing == hasIncoming)
+            continue;
 
-        // A direction is missing exactly when its best candidate ranks below
-        // the cutoff. Replacing the worst then also preserves proximity order.
-        if (params.symmetricProximity && numNeighbours > 1)
-            for (auto const &candidate : {incoming[idx], outgoing[idx]})
-                if (candidate.first != std::numeric_limits<Cost>::max()
-                    && row.back() < candidate)
-                    row.back() = candidate;
+        Candidate best{maxCost, 0};
+        for (size_t target = 0; target != prizes.size(); ++target)
+        {
+            if (target == idx
+                || (idx >= numClients && target == idx + numShipments))
+                continue;
+            if (idx < numClients && target < numClients
+                && data.client(idx).group
+                && data.client(idx).group == data.client(target).group)
+                continue;
+
+            auto const [outgoing, incoming] = directed(idx, target);
+            auto const missing = hasOutgoing ? incoming : outgoing;
+            if (missing != maxCost)
+                best = std::min(
+                    best,
+                    Candidate{std::min(outgoing, incoming) - prizes[target],
+                              target});
+        }
+
+        // A missing direction's best candidate ranks after the selected
+        // neighbours, so replacing the last entry preserves proximity order.
+        if (best.first != maxCost)
+            row.back() = best;
     }
 
     return prox;

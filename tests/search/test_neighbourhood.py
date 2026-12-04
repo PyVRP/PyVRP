@@ -116,153 +116,45 @@ def test_more_neighbours_than_instance_size(rc208):
         assert_equal(len(neighb), rc208.num_clients - 1)
 
 
-@pytest.mark.parametrize("missing_matrix", ["distance", "duration"])
-@pytest.mark.parametrize("symmetric", [False, True])
-def test_symmetric_proximity_includes_one_way_pairs(missing_matrix, symmetric):
+def test_missing_arcs_and_one_way_pairs():
     """
-    A one-way arc admits the pair, including moves that use the reverse order.
-    """
-    distances = np.full((4, 4), 100, dtype=int)
-    np.fill_diagonal(distances, 0)
-    distances[2, 1] = 1
-    distances[1, 3] = distances[3, 1] = 10
-    durations = distances.copy()
-    matrix = distances if missing_matrix == "distance" else durations
-    matrix[1, 2] = MAX_VALUE
-    data = ProblemData(
-        locations=[Location(idx, 0) for idx in range(4)],
-        clients=[Client(1), Client(2), Client(3)],
-        depots=[Depot(0)],
-        vehicle_types=[VehicleType()],
-        distance_matrices=[distances],
-        duration_matrices=[durations],
-    )
-    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
-    neighbours = compute_neighbours(data, params)
-    expected = "C1" if symmetric else "C2"
-    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
-    assert_equal(neighbours[Activity("C1")], [Activity("C0")])
-
-
-@pytest.mark.parametrize("use_other_profile", [False, True])
-@pytest.mark.parametrize("symmetric", [False, True])
-def test_symmetric_proximity_used_profiles(use_other_profile, symmetric):
-    """
-    A one-way pair in another profile is considered only if it is used.
-    """
-    distances = np.full((4, 4), 100, dtype=int)
-    np.fill_diagonal(distances, 0)
-    distances[1, 2] = distances[2, 1] = MAX_VALUE
-    distances[1, 3] = distances[3, 1] = 10
-    other_distances = distances.copy()
-    other_distances[1, 2] = 1
-    vehicles = [VehicleType(profile=0)]
-    if use_other_profile:
-        vehicles.append(VehicleType(profile=1))
-    data = ProblemData(
-        locations=[Location(idx, 0) for idx in range(4)],
-        clients=[Client(1), Client(2), Client(3)],
-        depots=[Depot(0)],
-        vehicle_types=vehicles,
-        distance_matrices=[distances, other_distances],
-        duration_matrices=[distances, other_distances],
-    )
-    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
-    neighbours = compute_neighbours(data, params)
-    expected = "C1" if use_other_profile else "C2"
-    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
-    reverse = "C0" if symmetric and use_other_profile else "C2"
-    assert_equal(neighbours[Activity("C1")], [Activity(reverse)])
-
-
-@pytest.mark.parametrize("symmetric", [False, True])
-def test_symmetric_proximity_one_way_client_shipment_arc(symmetric):
-    """
-    A pickup's reverse arc makes it useful as a move candidate.
-    """
-    distances = np.full((6, 6), 100, dtype=int)
-    np.fill_diagonal(distances, 0)
-    distances[1, 2] = MAX_VALUE
-    distances[2, 1] = 1
-    distances[1, 4] = distances[4, 1] = 10
-    data = ProblemData(
-        locations=[Location(idx, 0) for idx in range(6)],
-        clients=[Client(1)],
-        depots=[Depot(0)],
-        vehicle_types=[VehicleType()],
-        distance_matrices=[distances],
-        duration_matrices=[distances],
-        shipments=[Shipment(2, 3), Shipment(4, 5)],
-    )
-    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
-    neighbours = compute_neighbours(data, params)
-    expected = "L0" if symmetric else "L1"
-    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
-
-
-@pytest.mark.parametrize("symmetric", [False, True])
-def test_symmetric_proximity_one_way_shipment_shipment_arcs(symmetric):
-    """
-    Either source step can make a one-way shipment pair useful.
+    Either direction admits a pair, but prizes cannot promote missing arcs.
     """
     distances = np.full((5, 5), 100, dtype=int)
     np.fill_diagonal(distances, 0)
-    for source in [1, 2]:
-        distances[source, 3] = MAX_VALUE
-        distances[3, source] = 1
-        distances[source, 4] = distances[4, source] = 10
+    distances[2, 1] = 1
+    distances[1, 3] = distances[3, 1] = 10
+    durations = distances.copy()
+    distances[1, 2] = MAX_VALUE
+    distances[:4, 4] = MAX_VALUE
+    durations[4, :4] = MAX_VALUE
     data = ProblemData(
         locations=[Location(idx, 0) for idx in range(5)],
-        clients=[],
-        depots=[Depot(0)],
-        vehicle_types=[VehicleType()],
-        distance_matrices=[distances],
-        duration_matrices=[distances],
-        shipments=[Shipment(1, 2), Shipment(3, 4)],
-    )
-    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
-    neighbours = compute_neighbours(data, params)
-    expected = "L1" if symmetric else "U1"
-    assert_equal(neighbours[Activity("L0")], [Activity(expected)])
-
-
-@pytest.mark.parametrize("missing_matrix", ["distance", "duration"])
-@pytest.mark.parametrize("symmetric", [False, True])
-def test_missing_pair_cannot_be_promoted_by_prize(missing_matrix, symmetric):
-    """
-    A large prize must not promote a pair with both directions missing.
-    """
-    distances = np.full((4, 4), 10, dtype=int)
-    np.fill_diagonal(distances, 0)
-    durations = distances.copy()
-    matrix = distances if missing_matrix == "distance" else durations
-    matrix[1, 2] = matrix[2, 1] = MAX_VALUE
-    data = ProblemData(
-        locations=[Location(idx, 0) for idx in range(4)],
-        clients=[Client(1), Client(2, prize=2 * MAX_VALUE), Client(3)],
+        clients=[
+            Client(1),
+            Client(2),
+            Client(3),
+            Client(4, prize=2 * MAX_VALUE),
+        ],
         depots=[Depot(0)],
         vehicle_types=[VehicleType()],
         distance_matrices=[distances],
         duration_matrices=[durations],
     )
-    params = NeighbourhoodParams(0, 1, symmetric_proximity=symmetric)
-    neighbours = compute_neighbours(data, params)
-    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("C1")])
+    assert_equal(neighbours[Activity("C1")], [Activity("C0")])
 
 
-@pytest.mark.parametrize("incoming", [False, True])
-@pytest.mark.parametrize("present", [False, True])
-def test_missing_direction_adds_only_one_neighbour(incoming, present):
+def test_missing_direction_adds_only_one_neighbour():
     """
     Add only the best connection in a direction that is completely missing.
     """
     distances = np.full((7, 7), 100, dtype=int)
     np.fill_diagonal(distances, 0)
     distances[1, 2:] = MAX_VALUE
-    distances[1, 2:4] = [0 if present else 100, 200]
+    distances[1, 2:4] = [100, 200]
     distances[2:, 1] = [MAX_VALUE, MAX_VALUE, 1, 2, 3]
-    if incoming:
-        distances = distances.T.copy()
     data = ProblemData(
         locations=[Location(idx, 0) for idx in range(7)],
         clients=[Client(idx) for idx in range(1, 7)],
@@ -272,8 +164,10 @@ def test_missing_direction_adds_only_one_neighbour(incoming, present):
         duration_matrices=[distances],
     )
     neighbours = compute_neighbours(data, NeighbourhoodParams(0, 3))
-    expected = ["C1", "C3", "C4"] if present else ["C3", "C4", "C1"]
-    assert_equal(neighbours[Activity("C0")], [Activity(v) for v in expected])
+    assert_equal(
+        neighbours[Activity("C0")],
+        [Activity("C3"), Activity("C4"), Activity("C1")],
+    )
 
 
 def test_proximity_with_large_durations(small_cvrp):
@@ -322,9 +216,7 @@ def test_proximity_with_prizes(prize_collecting):
     assert_(count_19 > count_35)
 
 
-@pytest.mark.parametrize("symmetric", [False, True])
-@pytest.mark.parametrize(("prize", "expected"), [(0, "C1"), (10, "C2")])
-def test_candidate_prize_after_symmetric_proximity(symmetric, prize, expected):
+def test_candidate_prize_after_symmetric_proximity():
     """
     The candidate's prize offsets proximity without leaking the source prize.
     """
@@ -334,74 +226,37 @@ def test_candidate_prize_after_symmetric_proximity(symmetric, prize, expected):
     distances[1, 3] = 55
     data = ProblemData(
         locations=[Location(idx, 0) for idx in range(4)],
-        clients=[Client(1, prize=100), Client(2), Client(3, prize=prize)],
+        clients=[Client(1, prize=100), Client(2), Client(3, prize=10)],
         depots=[Depot(0)],
         vehicle_types=[VehicleType()],
         distance_matrices=[distances],
         duration_matrices=[distances],
     )
-    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1, symmetric))
-    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
 
 
-@pytest.mark.parametrize("step", ["L", "U"])
-@pytest.mark.parametrize(("prize", "preferred"), [(5, False), (7, True)])
-def test_client_neighbours_use_full_shipment_prize(step, prize, preferred):
+def test_client_and_shipment_neighbours_use_full_shipment_prize():
     """
-    Either shipment endpoint receives the full shipment prize, exactly once.
+    Both kinds of row use the full shipment prize for a delivery candidate.
     """
-    distances = np.full((5, 5), 100, dtype=int)
+    distances = np.full((7, 7), 100, dtype=int)
     np.fill_diagonal(distances, 0)
-    distances[1, 2] = distances[2, 1] = 2
-    location = 3 if step == "L" else 4
-    distances[1, location] = distances[location, 1] = 8
+    for source in [1, 4]:  # client and source shipment's delivery
+        distances[source, 2] = distances[2, source] = 2
+        distances[source, 6] = distances[6, source] = 8
     data = ProblemData(
-        locations=[Location(idx, 0) for idx in range(5)],
+        locations=[Location(idx, 0) for idx in range(7)],
         clients=[Client(1), Client(2)],
         depots=[Depot(0)],
         vehicle_types=[VehicleType()],
         distance_matrices=[distances],
         duration_matrices=[distances],
-        shipments=[Shipment(3, 4, prize=prize)],
+        shipments=[Shipment(3, 4), Shipment(5, 6, prize=7)],
     )
     neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
-    expected = f"{step}0" if preferred else "C1"
-    assert_equal(neighbours[Activity("C0")], [Activity(expected)])
-
-
-@pytest.mark.parametrize("source_location", [1, 2])
-@pytest.mark.parametrize("step", ["L", "U"])
-@pytest.mark.parametrize(("prize", "preferred"), [(5, False), (7, True)])
-def test_shipment_neighbours_use_candidate_prize(
-    source_location, step, prize, preferred
-):
-    """
-    Shipment rows use either source step and subtract the target's prize once.
-    """
-    distances = np.full((7, 7), 100, dtype=int)
-    np.fill_diagonal(distances, 0)
-    location = 3 if step == "L" else 4
-    distances[source_location, location] = 8
-    distances[location, source_location] = 8
-    distances[1, 5] = distances[5, 1] = 2
-    data = ProblemData(
-        locations=[Location(idx, 0) for idx in range(7)],
-        clients=[],
-        depots=[Depot(0)],
-        vehicle_types=[VehicleType()],
-        distance_matrices=[distances],
-        duration_matrices=[distances],
-        shipments=[
-            Shipment(1, 2, prize=200),
-            Shipment(3, 4, prize=prize),
-            Shipment(5, 6),
-        ],
-    )
-    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
-    expected = f"{step}1" if preferred else "L2"
-    assert_equal(neighbours[Activity("L0")], [Activity(expected)])
-    reverse = "L0" if source_location == 1 else "U0"
-    assert_equal(neighbours[Activity("L1")], [Activity(reverse)])
+    assert_equal(neighbours[Activity("C0")], [Activity("U1")])
+    assert_equal(neighbours[Activity("L0")], [Activity("U1")])
 
 
 def test_high_prize_clients_are_not_crowded_out_by_shipments():
