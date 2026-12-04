@@ -14,8 +14,6 @@ def compute_neighbours(
 ) -> dict[Activity, list[Activity]]:
     """
     Computes neighbours defining the neighbourhood for a problem instance.
-    The candidate activity's prize is subtracted from its proximity, after
-    optional symmetrisation. Both steps of a shipment use the shipment's prize.
 
     Parameters
     ----------
