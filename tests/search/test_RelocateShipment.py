@@ -1,3 +1,5 @@
+import numpy as np
+import pytest
 from numpy.testing import assert_, assert_allclose, assert_equal
 
 from pyvrp import Client, CostEvaluator, VehicleType
@@ -183,6 +185,33 @@ def test_relocate_non_adjacent_delivery(small_shipments):
     assert_equal(route1.distance() + route2.distance(), 47_015 - 1_936)
     assert_equal(str(route1), "")
     assert_equal(str(route2), "L0 U0 L2 L1 U1 U2")
+
+
+@pytest.mark.parametrize(
+    ("pickup_delta", "expected"), [(0, (-10, True)), (1, (0, False))]
+)
+def test_pickup_only_screen(small_shipments, pickup_delta, expected):
+    """
+    A delivery can make the complete move improving even when the pickup
+    alone is expensive. The heuristic accepts a tie and skips a cost increase.
+    """
+    moving = small_shipments.shipment(0)
+    target = small_shipments.shipment(1)
+    dist = np.zeros_like(small_shipments.distance_matrix(0))
+    dist[target.pickup.location, target.delivery.location] = 10
+    dist[moving.pickup.location, target.delivery.location] = 10 + pickup_delta
+
+    # Inserting both endpoints between the target pickup and delivery removes
+    # the edge of cost 10. All three replacement edges cost zero.
+    data = small_shipments.replace(distance_matrices=[dist])
+    sol = Solution(data)
+    source_route = make_search_route(data, sol.shipments[0])
+    target_route = make_search_route(data, sol.shipments[1])
+    op = RelocateShipment(data)
+    cost_eval = CostEvaluator([0], 0, 0)
+    assert_allclose(
+        op.evaluate(source_route[1], target_route[1], cost_eval), expected
+    )
 
 
 def test_name(small_shipments):
