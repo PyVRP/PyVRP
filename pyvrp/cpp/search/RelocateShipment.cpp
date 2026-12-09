@@ -56,13 +56,7 @@ std::pair<pyvrp::Cost, bool> RelocateShipment::evaluate(
                                         uRoute->at(uPickup->pos()),
                                         vRoute->after(V->pos() + 1));
     Cost pickupDelta = removeCost_[uPickup->idx()];
-    if (!costEvaluator.deltaCost(pickupDelta, pickup) && pickupDelta <= TOL)
-    {
-        // The partial evaluation stopped at a tie. Check the full cost.
-        pickupDelta = removeCost_[uPickup->idx()];
-        costEvaluator.deltaCost<true>(pickupDelta, pickup);
-    }
-
+    costEvaluator.deltaCost<true>(pickupDelta, pickup);
     if (pickupDelta > TOL)
         return {0, false};
 
