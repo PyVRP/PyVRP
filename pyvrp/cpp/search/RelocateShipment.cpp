@@ -52,16 +52,15 @@ std::pair<pyvrp::Cost, bool> RelocateShipment::evaluate(
         hasCachedRemoveCost_[uPickup->idx()] = true;
     }
 
-    // If removing the shipment and inserting just the pickup already increases
+    // If removing the shipment and inserting just the pickup does not improve
     // cost, skip all delivery positions. This is a heuristic lower bound:
     // inserting the delivery could further reduce cost, but it's unlikely.
     auto const pickup = Route::Proposal(vRoute->before(V->pos()),
                                         uRoute->at(uPickup->pos()),
                                         vRoute->after(V->pos() + 1));
     Cost pickupDelta = removeCost_[uPickup->idx()];
-    costEvaluator.deltaCost</*exact=*/true, /*skipLoad=*/true>(pickupDelta,
-                                                               pickup);
-    if (pickupDelta > TOL)
+    costEvaluator.deltaCost<false, true>(pickupDelta, pickup);
+    if (pickupDelta >= -TOL)
         return {0, false};
 
     Cost deltaCost = removeCost_[uPickup->idx()];
