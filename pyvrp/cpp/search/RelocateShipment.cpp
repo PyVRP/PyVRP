@@ -53,8 +53,8 @@ std::pair<pyvrp::Cost, bool> RelocateShipment::evaluate(
     }
 
     // If removing the shipment and inserting just the pickup does not improve
-    // cost, skip all delivery positions. This is a heuristic lower bound:
-    // inserting the delivery could further reduce cost, but it's unlikely.
+    // cost, then skip evaluating all delivery positions. This is a heuristic:
+    // inserting the delivery could further improve cost, but that is unlikely.
     auto const pickup = Route::Proposal(vRoute->before(V->pos()),
                                         uRoute->at(uPickup->pos()),
                                         vRoute->after(V->pos() + 1));

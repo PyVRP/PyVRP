@@ -239,20 +239,26 @@ bool CostEvaluator::deltaCost(Cost &out, T<Args...> const &proposal) const
         out += excessDistPenalty(excess);
     }
 
-    auto const &capacity = route->capacity();
-    for (size_t dim = 0; dim != capacity.size(); ++dim)
+    if constexpr (skipLoad)
+        // Restore the load penalties we subtracted with the route's
+        // penalised cost so load contributes zero to the delta.
+        out += excessLoadPenalties(route->excessLoad());
+    else
     {
-        if constexpr (!exact)
-            if (out >= -TOL)
-                return false;
+        auto const &capacity = route->capacity();
+        for (size_t dim = 0; dim != capacity.size(); ++dim)
+        {
+            if constexpr (!exact)
+                if (out >= -TOL)
+                    return false;
 
-        if constexpr (skipLoad)
-            // Restore the load penalty we subtracted with the route's
-            // penalised cost so this dimension contributes zero to the delta.
-            out += loadPenalty(route->excessLoad()[dim], 0, dim);
-        else
             out += loadPenalty(proposal.excessLoad(dim), 0, dim);
+        }
     }
+
+    if constexpr (!exact)
+        if (out >= -TOL)
+            return false;
 
     if (route->hasDurationCost())
     {
