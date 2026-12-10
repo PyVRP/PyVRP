@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_, assert_allclose, assert_equal
 
-from pyvrp import Client, CostEvaluator, VehicleType
+from pyvrp import Client, CostEvaluator, Model, VehicleType
 from pyvrp.search import RelocateShipment
 from pyvrp.search._search import Route, Solution
 from tests.helpers import make_search_route
@@ -212,6 +212,32 @@ def test_pickup_only_screen(small_shipments, pickup_delta, expected):
     assert_allclose(
         op.evaluate(source_route[1], target_route[1], cost_eval), expected
     )
+
+
+def test_pickup_screen_ignores_temporary_overload():
+    """
+    Delivering the first shipment before the second pickup avoids an overload.
+    """
+    model = Model()
+    locations = [model.add_location(idx, 0) for idx in range(5)]
+    model.add_depot(locations[0])
+    model.add_vehicle_type(num_available=2, capacity=1)
+    model.add_shipment(locations[1], locations[2], amount=1)
+    model.add_shipment(locations[3], locations[4], amount=1)
+    for idx, frm in enumerate(locations):
+        for jdx, to in enumerate(locations):
+            model.add_edge(frm, to, distance=abs(idx - jdx))
+
+    data = model.data()
+    sol = Solution(data)
+    source = make_search_route(data, sol.shipments[0])
+    target = make_search_route(data, sol.shipments[1])
+
+    # Separate routes cost 4 + 8. The pickup alone costs 8 in distance plus
+    # a load penalty of 5. Delivering immediately after pickup costs 8 total.
+    op = RelocateShipment(data)
+    cost_eval = CostEvaluator([5], 0, 0)
+    assert_allclose(op.evaluate(source[1], target[0], cost_eval), (-4, True))
 
 
 def test_name(small_shipments):

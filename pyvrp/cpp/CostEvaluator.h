@@ -141,11 +141,12 @@ public:
      * resulting cost delta to the ``out`` parameter. The evaluation can be
      * exact, if the relevant template argument is set. Else it may shortcut
      * once it determines that the proposal does not constitute an improving
-     * move. Optionally, several aspects of the evaluation may be skipped.
+     * move. Set skipLoad to ignore changes in load penalty.
      *
      * The return value indicates whether the evaluation was exact or not.
      */
     template <bool exact = false,
+              bool skipLoad = false,
               typename... Args,
               template <typename...>
               class T>
@@ -218,7 +219,11 @@ template <typename T> Cost CostEvaluator::cost(T const &arg) const
                             : std::numeric_limits<Cost>::max();
 }
 
-template <bool exact, typename... Args, template <typename...> class T>
+template <bool exact,
+          bool skipLoad,
+          typename... Args,
+          template <typename...>
+          class T>
     requires(DeltaCostEvaluatable<T<Args...>>)
 bool CostEvaluator::deltaCost(Cost &out, T<Args...> const &proposal) const
 {
@@ -241,7 +246,9 @@ bool CostEvaluator::deltaCost(Cost &out, T<Args...> const &proposal) const
             if (out >= -TOL)
                 return false;
 
-        out += loadPenalty(proposal.excessLoad(dim), 0, dim);
+        auto const excess
+            = skipLoad ? route->excessLoad()[dim] : proposal.excessLoad(dim);
+        out += loadPenalty(excess, 0, dim);
     }
 
     if (route->hasDurationCost())
