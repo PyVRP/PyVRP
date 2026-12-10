@@ -206,6 +206,9 @@ void ProblemData::validate() const
 
     for (auto const &vehicleType : vehicleTypes_)
     {
+        if (vehicleType.numAvailable == 0)
+            throw std::invalid_argument("num_available must be > 0.");
+
         if (vehicleType.capacity.size() != numLoadDimensions_)
         {
             auto const *msg = "Vehicle type has inconsistent capacity size.";
