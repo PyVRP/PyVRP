@@ -12,10 +12,8 @@ namespace pyvrp::search
  * RelocateShipment(data: ProblemData)
  *
  * Evaluates relocating the shipment :math:`U` after :math:`V` in different
- * routes. The operator skips this pickup position if removing the shipment
- * and inserting only its pickup increases penalised cost. This check keeps
- * the target route's current load penalty. For each retained pickup, the
- * operator tries delivery positions in order until it finds an improving move.
+ * routes. :math:`U` is relocated directly after :math:`V`, and :math:`U`'s
+ * delivery is inserted in the first improving place after :math:`U`.
  */
 class RelocateShipment : public BinaryOperator
 {

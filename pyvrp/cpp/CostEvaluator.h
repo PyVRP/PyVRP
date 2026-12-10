@@ -141,7 +141,7 @@ public:
      * resulting cost delta to the ``out`` parameter. The evaluation can be
      * exact, if the relevant template argument is set. Else it may shortcut
      * once it determines that the proposal does not constitute an improving
-     * move. Set skipLoad to ignore changes in load penalty.
+     * move. Optionally, several aspects of the evaluation may be skipped.
      *
      * The return value indicates whether the evaluation was exact or not.
      */
