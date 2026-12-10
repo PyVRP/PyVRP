@@ -61,7 +61,7 @@ std::pair<pyvrp::Cost, bool> RelocateShipment::evaluate(
     Cost pickupDelta = removeCost_[uPickup->idx()];
     costEvaluator.deltaCost<false, true>(pickupDelta, pickup);
     if (pickupDelta >= -TOL)
-        return {0, false};
+        return std::make_pair(0, false);
 
     Cost deltaCost = removeCost_[uPickup->idx()];
     costEvaluator.deltaCost(deltaCost,  // delivery directly after pickup
