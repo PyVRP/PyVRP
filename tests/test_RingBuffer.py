@@ -1,4 +1,4 @@
-from numpy.testing import assert_, assert_equal
+from numpy.testing import assert_, assert_equal, assert_raises
 
 from pyvrp.RingBuffer import RingBuffer
 
@@ -39,3 +39,14 @@ def test_ring_buffer():
     buffer.clear()
     assert_equal(buffer.maxlen, 2)
     assert_equal(len(buffer), 0)
+
+
+def test_raises_zero_or_negative_maxlen():
+    """
+    Tests that a ring buffer must have positive buffer length.
+    """
+    with assert_raises(ValueError):
+        RingBuffer(maxlen=0)
+
+    with assert_raises(ValueError):
+        RingBuffer(maxlen=-1)

@@ -419,3 +419,22 @@ def test_max_cost_evaluator(ok_small_multiple_load):
 
     assert_allclose(cost_eval.tw_penalty(1), max_penalty)
     assert_allclose(cost_eval.dist_penalty(1, 0), max_penalty)
+
+
+def test_integer_penalties_do_not_prevent_fractional_values(ok_small):
+    """
+    Tests that integer penalties and bounds still allow fractional penalty
+    updates.
+    """
+    params = PenaltyParams(solutions_between_updates=1)
+    pm = PenaltyManager(([1], 1, 1), params)
+
+    sol = Solution(ok_small, [[0, 1], [2, 3]])
+    assert_(sol.is_feasible())
+
+    # Previously PenaltyManager would allocate a penalty array of integers,
+    # and the new penalty update would cast down to zero, instead of to 0.9 as
+    # desired.
+    pm.register(sol)
+    cost_eval = pm.cost_evaluator()
+    assert_allclose(cost_eval.load_penalty(1, 0, 0), 0.9)

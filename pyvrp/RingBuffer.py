@@ -11,10 +11,13 @@ class RingBuffer(Generic[T]):
     Parameters
     ----------
     maxlen
-        Maximum buffer length.
+        Maximum buffer length. Must be positive.
     """
 
     def __init__(self, maxlen: int):
+        if maxlen <= 0:
+            raise ValueError("Expected maxlen > 0.")
+
         self._buffer: list[T | None] = [None for _ in range(maxlen)]
         self._idx = 0
 
