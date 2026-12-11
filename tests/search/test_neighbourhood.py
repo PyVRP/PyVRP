@@ -308,20 +308,34 @@ def test_proximity_with_mutually_exclusive_groups(
     ok_small_mutually_exclusive_groups,
 ):
     """
-    Tests that clients that are a member of a mutually exclusive group are not
-    in each other's neighbourhood.
+    Tests that equally close members of a group share one neighbour slot
+    and that each member's own neighbours are outside the group.
     """
-    params = NeighbourhoodParams(0, num_neighbours=1)
-    neighbours = compute_neighbours(ok_small_mutually_exclusive_groups, params)
+    data = ok_small_mutually_exclusive_groups
+    distances = data.distance_matrix(0).copy()
+    distances[4, 1:4] = [1, 1, 2]  # C3 to group members C0, C1, and C2
+    data = data.replace(distance_matrices=[distances])
 
-    group = ok_small_mutually_exclusive_groups.group(0)
-    members = group.clients
-    for client in members:
-        act = Activity(f"C{client}")
-        assert_(
-            all(Activity(f"C{other}") not in neighbours[act]
-            for other in members)
-        )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 2))
+    assert_equal(neighbours[Activity("C3")], [Activity("C0"), Activity("C2")])
+    for client in data.group(0).clients:
+        assert_equal(neighbours[Activity(f"C{client}")], [Activity("C3")])
+
+
+def test_group_ties_preserve_both_directions(
+    ok_small_mutually_exclusive_groups,
+):
+    """
+    Tests that tied group members can represent opposite travel directions.
+    """
+    data = ok_small_mutually_exclusive_groups
+    distances = data.distance_matrix(0).copy()
+    distances[4, 1:4] = [1, MAX_VALUE, 2]  # C3 can reach C0 and C2
+    distances[1:4, 4] = [MAX_VALUE, 1, MAX_VALUE]  # only C1 can reach C3
+    data = data.replace(distance_matrices=[distances])
+
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 2))
+    assert_equal(neighbours[Activity("C3")], [Activity("C0"), Activity("C1")])
 
 
 def test_different_routing_costs(ok_small):

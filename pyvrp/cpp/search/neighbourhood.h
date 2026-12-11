@@ -25,8 +25,9 @@ namespace pyvrp::search
  *     calculation. A large wait time indicates the clients are far apart
  *     in duration/time.
  * num_neighbours
- *     Number of activities in each granular neighbourhood. This parameter
- *     determines the size of the overall neighbourhood.
+ *     Maximum number of activities in each granular neighbourhood. On
+ *     instances with client groups, neighbourhoods can be smaller when
+ *     candidates are infeasible or members of a group tie in proximity.
  * symmetric_proximity
  *     Whether to calculate a symmetric proximity matrix. This ensures edge
  *     :math:`(i, j)` is given the same weight as :math:`(j, i)`. Edges with
