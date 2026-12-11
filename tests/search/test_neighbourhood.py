@@ -500,3 +500,17 @@ def test_one_client_and_one_shipment_have_neighbours(small_shipments):
     neighbours = compute_neighbours(data)
     assert_equal(len(neighbours[Activity("C0")]), 1)
     assert_equal(len(neighbours[Activity("L0")]), 1)
+
+
+def test_shipment_proximity_breaks_shared_hub_ties(small_shipments):
+    """
+    Tests that the distance between the other endpoints breaks a shared-hub
+    tie. L1, L2, and U3 all share the depot with L0. Their other endpoints are
+    6332, 2941, and 447 away from shipment 0's delivery, respectively.
+    """
+    endpoints = [(0, 3), (0, 1), (0, 7), (8, 0)]
+    shipments = [Shipment(*pair, amount=[1]) for pair in endpoints]
+    data = small_shipments.replace(shipments=shipments)
+    params = NeighbourhoodParams(num_neighbours=2)
+    neighbours = compute_neighbours(data, params)
+    assert_equal(neighbours[Activity("L0")], [Activity("U3"), Activity("L2")])
