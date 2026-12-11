@@ -146,6 +146,7 @@ public:
      * The return value indicates whether the evaluation was exact or not.
      */
     template <bool exact = false,
+              bool skipLoad = false,
               typename... Args,
               template <typename...>
               class T>
@@ -218,7 +219,11 @@ template <typename T> Cost CostEvaluator::cost(T const &arg) const
                             : std::numeric_limits<Cost>::max();
 }
 
-template <bool exact, typename... Args, template <typename...> class T>
+template <bool exact,
+          bool skipLoad,
+          typename... Args,
+          template <typename...>
+          class T>
     requires(DeltaCostEvaluatable<T<Args...>>)
 bool CostEvaluator::deltaCost(Cost &out, T<Args...> const &proposal) const
 {
@@ -234,15 +239,26 @@ bool CostEvaluator::deltaCost(Cost &out, T<Args...> const &proposal) const
         out += excessDistPenalty(excess);
     }
 
-    auto const &capacity = route->capacity();
-    for (size_t dim = 0; dim != capacity.size(); ++dim)
+    if constexpr (skipLoad)
+        // Restore the load penalties we subtracted with the route's
+        // penalised cost so load contributes zero to the delta.
+        out += excessLoadPenalties(route->excessLoad());
+    else
     {
-        if constexpr (!exact)
-            if (out >= -TOL)
-                return false;
+        auto const &capacity = route->capacity();
+        for (size_t dim = 0; dim != capacity.size(); ++dim)
+        {
+            if constexpr (!exact)
+                if (out >= -TOL)
+                    return false;
 
-        out += loadPenalty(proposal.excessLoad(dim), 0, dim);
+            out += loadPenalty(proposal.excessLoad(dim), 0, dim);
+        }
     }
+
+    if constexpr (!exact)
+        if (out >= -TOL)
+            return false;
 
     if (route->hasDurationCost())
     {

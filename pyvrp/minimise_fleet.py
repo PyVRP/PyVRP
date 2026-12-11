@@ -59,8 +59,10 @@ def minimise_fleet(
         raise ValueError(msg)
 
     feas_fleet = data.vehicle_type(0)
-    lower_bound = _lower_bound(data)
+    if data.num_clients + data.num_shipments == 0:
+        return feas_fleet.replace(num_available=0)
 
+    lower_bound = _lower_bound(data)
     while feas_fleet.num_available > lower_bound:
         # Reduce feasible fleet by one vehicle, and retry solving.
         fleet = feas_fleet.replace(num_available=feas_fleet.num_available - 1)

@@ -75,9 +75,6 @@ VehicleType::VehicleType(size_t numAvailable,
                       : std::numeric_limits<Duration>::max()),
       name(duplicate(name.data()))
 {
-    if (numAvailable == 0)
-        throw std::invalid_argument("num_available must be > 0.");
-
     if (std::any_of(capacity.begin(), capacity.end(), isNegative<Load>))
         throw std::invalid_argument("capacity amounts must be >= 0.");
 

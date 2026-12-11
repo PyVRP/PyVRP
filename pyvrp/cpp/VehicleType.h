@@ -41,8 +41,7 @@ namespace pyvrp
  * Parameters
  * ----------
  * num_available
- *     Number of vehicles of this type that are available. Must be positive.
- *     Default 1.
+ *     Number of vehicles of this type that are available. Default 1.
  * capacity
  *     Capacities of this vehicle type, per load dimension. This capacity is
  *     the maximum total delivery or pickup amount that the vehicle can

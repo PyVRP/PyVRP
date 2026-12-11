@@ -37,6 +37,16 @@ def test_instance_without_load_needs_at_least_one_vehicle(pr107):
     assert_equal(vehicle_type.num_available, 1)
 
 
+def test_empty_instance(ok_small):
+    """
+    Tests that an instance without clients or shipments requires zero
+    vehicles.
+    """
+    empty_instance = ok_small.replace(clients=[])
+    vehicle_type = minimise_fleet(empty_instance, MaxIterations(1))
+    assert_equal(vehicle_type.num_available, 0)
+
+
 def test_OkSmall(ok_small):
     """
     Tests that the fleet minimisation procedure attains the lower bound on the
