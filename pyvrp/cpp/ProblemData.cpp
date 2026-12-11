@@ -207,7 +207,8 @@ void ProblemData::validate() const
     for (auto const &vehicleType : vehicleTypes_)
     {
         if (vehicleType.numAvailable == 0)
-            throw std::invalid_argument("num_available must be > 0.");
+            throw std::invalid_argument(
+                "Vehicle type has no available vehicles.");
 
         if (vehicleType.capacity.size() != numLoadDimensions_)
         {
