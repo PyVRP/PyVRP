@@ -68,6 +68,18 @@ def test_problem_data_raises_when_no_vehicle_type_is_provided():
     )
 
 
+def test_raises_empty_vehicle_types(ok_small):
+    """
+    Tests that each vehicle type in the problem instance must have positive
+    availability.
+    """
+    veh_type = ok_small.vehicle_type(0).replace(num_available=0)
+    assert_equal(veh_type.num_available, 0)
+
+    with assert_raises(ValueError):
+        ok_small.replace(vehicle_types=[veh_type])
+
+
 @pytest.mark.parametrize(
     "matrix",
     [

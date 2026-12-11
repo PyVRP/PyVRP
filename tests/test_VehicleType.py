@@ -25,7 +25,6 @@ _INT_MAX = np.iinfo(np.int64).max
         "initial_load",
     ),
     [
-        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),  # num_available must be positive
         (-1, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0),  # capacity cannot be negative
         (-100, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0),  # this is just wrong
         (0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0),  # early > start late
