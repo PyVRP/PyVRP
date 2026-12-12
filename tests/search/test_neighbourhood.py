@@ -192,8 +192,8 @@ def test_proximity_with_large_durations(small_cvrp):
     # their closest neighbour by distance, just as in the original instance.
     expected = compute_neighbours(small_cvrp, params)
 
-    # All outgoing arcs from C0 tie in cost, so C1 wins by index.
-    expected[Activity("C0")] = [Activity("C1")]
+    # C0 cannot reach any client within its time window.
+    expected[Activity("C0")] = []
     assert_equal(compute_neighbours(data, params), expected)
 
 
@@ -528,3 +528,26 @@ def test_shipment_proximity_breaks_shared_hub_ties(small_shipments):
     params = NeighbourhoodParams(num_neighbours=2)
     neighbours = compute_neighbours(data, params)
     assert_equal(neighbours[Activity("L0")], [Activity("U3"), Activity("L2")])
+
+
+def test_shipment_tie_uses_remaining_endpoints(small_shipments):
+    """
+    Tests that shipments tied at their closest endpoints are ranked by the
+    connection between their remaining endpoints, in either direction.
+    """
+    distances = np.full_like(small_shipments.distance_matrix(0), 100)
+    np.fill_diagonal(distances, 0)
+    distances[:2, 2:6] = [[1, 5, 1, 8], [5, 20, 8, 30]]
+    distances[5, 1] = 12
+
+    data = small_shipments.replace(
+        shipments=[Shipment(loc, loc + 1, amount=[1]) for loc in (0, 2, 4)],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+    )
+    params = NeighbourhoodParams(num_neighbours=1, symmetric_proximity=False)
+    neighbours = compute_neighbours(data, params)
+
+    # Both pickups cost 1 from L0. The deliveries cost 20 and 12 to connect.
+    # Minimising the sum would choose L1 via the two crossed arcs of cost 5.
+    assert_equal(neighbours[Activity("L0")], [Activity("L2")])

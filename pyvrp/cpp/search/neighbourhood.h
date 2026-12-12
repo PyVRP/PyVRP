@@ -25,14 +25,17 @@ namespace pyvrp::search
  *     calculation. A large wait time indicates the clients are far apart
  *     in duration/time.
  * num_neighbours
- *     Maximum number of activities in each granular neighbourhood. On
- *     instances with client groups, neighbourhoods can be smaller when
- *     candidates are infeasible or members of a group tie in proximity.
+ *     Maximum number of activities in each granular neighbourhood. A row can
+ *     be shorter when there are fewer reachable activities or members of a
+ *     mutually exclusive group tie in proximity.
  * symmetric_proximity
- *     Whether to calculate a symmetric proximity matrix. This ensures edge
- *     :math:`(i, j)` is given the same weight as :math:`(j, i)`. Edges with
- *     distance or duration at least :const:`~pyvrp.constants.MAX_VALUE` in
- *     a routing profile are not symmetrised.
+ *     Whether to use the cheaper of the incoming and outgoing connections
+ *     when ranking a neighbour. Directed proximity uses the outgoing
+ *     connection. In both modes, ties between shipments are broken by matching
+ *     their closest endpoints in either direction and comparing the connection
+ *     between the remaining endpoints. A connection is feasible when its
+ *     distance and duration in a routing profile are below
+ *     :const:`~pyvrp.constants.MAX_VALUE` and the time windows permit travel.
  *
  * Raises
  * ------
