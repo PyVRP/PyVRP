@@ -51,6 +51,7 @@ using pyvrp::VehicleType;
 PYBIND11_MODULE(_pyvrp, m)
 {
     m.attr("TOL") = pyvrp::TOL;
+    m.attr("MAX_VALUE") = pyvrp::MAX_VALUE;
 
     py::options options;
     options.disable_enum_members_docstring();
