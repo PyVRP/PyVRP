@@ -180,10 +180,11 @@ def test_proximity_with_large_durations(small_cvrp):
     durations = np.full_like(small_cvrp.duration_matrix(0), MAX_VALUE - 1)
     np.fill_diagonal(durations, 0)
 
-    # C0's earliest arrival anywhere is at _INT_MAX + MAX_VALUE - 1: that's
-    # infeasible and overflows.
+    # C0 can only start service at _INT_MAX and C1 needs _INT_MAX to finish
+    # service. Any positive travel time puts their next arrival out of range.
     clients = small_cvrp.clients()
     clients[0] = Client(clients[0].location, [0], tw_early=_INT_MAX)
+    clients[1] = Client(clients[1].location, [0], service_duration=_INT_MAX)
 
     data = small_cvrp.replace(clients=clients, duration_matrices=[durations])
     params = NeighbourhoodParams(2, 1, symmetric_proximity=False)
@@ -192,8 +193,8 @@ def test_proximity_with_large_durations(small_cvrp):
     # their closest neighbour by distance, just as in the original instance.
     expected = compute_neighbours(small_cvrp, params)
 
-    # C0 cannot reach any client within its time window.
     expected[Activity("C0")] = []
+    expected[Activity("C1")] = []
     assert_equal(compute_neighbours(data, params), expected)
 
 
