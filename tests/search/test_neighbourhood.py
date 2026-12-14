@@ -31,18 +31,17 @@ def test_neighbourhood_params_raises_for_empty_neighbourhoods():
     (
         "weight_wait_time",
         "num_neighbours",
-        "symmetric_proximity",
         "idx_check",
         "expected_neighbours_check",
     ),
     [
-        (20, 10, True, 1,
+        (20, 10, 1,
          {0, 2, 3, 4, 5, 6, 7, 44, 45, 99}),
         # From original C++ implementation
-        (18, 34, True, 0,
+        (18, 34, 0,
          {1, 2, 3, 4, 5, 6, 7, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 52,
           53, 54, 59, 60, 67, 68, 69, 72, 77, 78, 80, 87, 89, 97, 99}),
-        (18, 34, True, 98,
+        (18, 34, 98,
          {8, 9, 10, 11, 12, 13, 14, 15, 19, 21, 23, 46, 51, 52, 54, 55, 56, 57,
           58, 59, 63, 64, 65, 68, 73, 79, 81, 82, 85, 86, 87, 89, 90, 97}),
     ],
@@ -52,18 +51,13 @@ def test_compute_neighbours(
     rc208,
     weight_wait_time: int,
     num_neighbours: int,
-    symmetric_proximity: bool,
     idx_check: int,
     expected_neighbours_check: set[int],
 ):
     """
-    Tests ``compute_neighbours`` on several well-understood cases.
+    Tests that ``compute_neighbours`` selects the expected neighbours on RC208.
     """
-    params = NeighbourhoodParams(
-        weight_wait_time,
-        num_neighbours,
-        symmetric_proximity,
-    )
+    params = NeighbourhoodParams(weight_wait_time, num_neighbours)
     neighbours = compute_neighbours(rc208, params)
 
     assert_equal(len(neighbours), rc208.num_clients)
@@ -187,14 +181,13 @@ def test_proximity_with_large_durations(small_cvrp):
     clients[1] = Client(clients[1].location, [0], service_duration=_INT_MAX)
 
     data = small_cvrp.replace(clients=clients, duration_matrices=[durations])
-    params = NeighbourhoodParams(2, 1, symmetric_proximity=False)
+    params = NeighbourhoodParams(2, small_cvrp.num_clients)
 
-    # With zero waiting and no duration costs, other clients still choose
-    # their closest neighbour by distance, just as in the original instance.
+    # Only C0 and C1 cannot reach each other in either direction. All other
+    # pairs still have a feasible connection with zero waiting time.
     expected = compute_neighbours(small_cvrp, params)
-
-    expected[Activity("C0")] = []
-    expected[Activity("C1")] = []
+    expected[Activity("C0")].remove(Activity("C1"))
+    expected[Activity("C1")].remove(Activity("C0"))
     assert_equal(compute_neighbours(data, params), expected)
 
 
@@ -217,9 +210,9 @@ def test_proximity_with_prizes(prize_collecting):
     assert_(count_19 > count_35)
 
 
-def test_candidate_prize_after_symmetric_proximity():
+def test_only_candidate_prize_offsets_proximity():
     """
-    The candidate's prize offsets proximity without leaking the source prize.
+    Tests that only the candidate's prize offsets proximity.
     """
     distances = np.full((4, 4), 1_000, dtype=int)
     np.fill_diagonal(distances, 0)
@@ -431,16 +424,7 @@ def test_shipments_exclude_either_activity_in_neighbourhood(small_shipments):
         assert_equal(len(neighbourhood), 2 * small_shipments.num_shipments - 2)
 
 
-@pytest.mark.parametrize(
-    ("symmetric_proximity", "expected"),
-    [
-        (False, Activity("C0")),
-        (True, Activity("C1")),
-    ],
-)
-def test_shipment_proximity_uses_pickup_and_delivery(
-    symmetric_proximity: bool, expected: Activity
-):
+def test_shipment_proximity_uses_pickup_and_delivery():
     """
     Tests that shipment proximity considers both pickup and delivery.
     """
@@ -459,16 +443,9 @@ def test_shipment_proximity_uses_pickup_and_delivery(
         shipments=[Shipment(3, 4)],
     )
 
-    params = NeighbourhoodParams(
-        0,
-        num_neighbours=1,
-        symmetric_proximity=symmetric_proximity,
-    )
-
-    # C1 to U0 is close, but that only matters with symmetric proximities
-    # because otherwise the arc is not considered for L0's neighbourhood.
-    neighbours = compute_neighbours(data, params)
-    assert_equal(neighbours[Activity("L0")], [expected])
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("L0")], [Activity("C1")])
+    assert_equal(neighbours[Activity("C0")], [Activity("L0")])
     assert_equal(neighbours[Activity("C1")], [Activity("U0")])
 
 
@@ -546,7 +523,7 @@ def test_shipment_tie_uses_remaining_endpoints(small_shipments):
         distance_matrices=[distances],
         duration_matrices=[distances],
     )
-    params = NeighbourhoodParams(num_neighbours=1, symmetric_proximity=False)
+    params = NeighbourhoodParams(num_neighbours=1)
     neighbours = compute_neighbours(data, params)
 
     # Both pickups cost 1 from L0. The deliveries cost 20 and 12 to connect.
