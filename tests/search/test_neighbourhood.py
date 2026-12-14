@@ -508,15 +508,15 @@ def test_shipment_proximity_breaks_shared_hub_ties(small_shipments):
     assert_equal(neighbours[Activity("L0")], [Activity("U3"), Activity("L2")])
 
 
-def test_shipment_tie_uses_remaining_endpoints(small_shipments):
+def test_shipment_tie_minimises_worst_connection(small_shipments):
     """
-    Tests that shipments tied at their closest endpoints are ranked by the
-    connection between their remaining endpoints, in either direction.
+    Tests that tied shipments prefer the endpoint matching with the
+    lowest maximum connection cost.
     """
     distances = np.full_like(small_shipments.distance_matrix(0), 100)
     np.fill_diagonal(distances, 0)
-    distances[:2, 2:6] = [[1, 5, 1, 8], [5, 20, 8, 30]]
-    distances[5, 1] = 12
+    distances[:2, 2:6] = [[1, 8, 1, 6], [8, 9, 30, 20]]
+    distances[4, 1] = 6
 
     data = small_shipments.replace(
         shipments=[Shipment(loc, loc + 1, amount=[1]) for loc in (0, 2, 4)],
@@ -526,6 +526,6 @@ def test_shipment_tie_uses_remaining_endpoints(small_shipments):
     params = NeighbourhoodParams(num_neighbours=1)
     neighbours = compute_neighbours(data, params)
 
-    # Both pickups cost 1 from L0. The deliveries cost 20 and 12 to connect.
-    # Minimising the sum would choose L1 via the two crossed arcs of cost 5.
+    # Both pickups cost 1 from L0. L1 offers (1, 9) or (8, 8), while L2
+    # offers (1, 20) or (6, 6). L2 wins via the two crossed connections.
     assert_equal(neighbours[Activity("L0")], [Activity("L2")])

@@ -20,8 +20,9 @@ namespace pyvrp::search
  * Proximity uses the cheaper feasible connection in either direction.
  * A connection is feasible when its distance and duration in a routing
  * profile are below :const:`~pyvrp.constants.MAX_VALUE` and the time windows
- * permit travel. Ties between shipments are broken by matching their closest
- * endpoints and comparing the connection between the remaining endpoints.
+ * permit travel. For tied shipments, we prefer the endpoint matching with
+ * the lowest maximum connection cost, considering both direct and crossed
+ * matches.
  *
  * Parameters
  * ----------

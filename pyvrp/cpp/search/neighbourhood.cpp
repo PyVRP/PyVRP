@@ -34,7 +34,6 @@ class Neighbourhood
 {
     using ArcCosts = std::array<Cost, 2>;
 
-    // Keep candidates trivially copyable so vector insertions can use memmove.
     struct Candidate
     {
         Cost cost = std::numeric_limits<Cost>::max();
@@ -75,13 +74,13 @@ Neighbourhood::ArcCosts Neighbourhood::arcs(auto const &first,
 {
     auto const arcCost = [this](auto const &from, auto const &to)
     {
+        auto best = std::numeric_limits<Cost>::max();
         auto const available = to.twLate - from.twEarly;
         if (from.serviceDuration > available)
-            return std::numeric_limits<Cost>::max();
+            return best;
 
         auto const maxTravel = available - from.serviceDuration;
         auto const gap = to.twEarly - from.twLate;
-        auto best = std::numeric_limits<Cost>::max();
         for (auto const &[distCost, durCost, profile] : profiles_)
         {
             auto const duration
@@ -151,13 +150,13 @@ void Neighbourhood::evaluate(size_t first,
     auto const deliveryPickup = arcs(from.delivery, to.pickup);
     auto const deliveries = arcs(from.delivery, to.delivery);
 
-    // Match the closest endpoints first. The cost of connecting
-    // the remaining endpoints breaks ties in activity proximity.
-    auto const direct = std::minmax(
-        {std::ranges::min(pickups), std::ranges::min(deliveries)});
-    auto const crossed = std::minmax(
-        {std::ranges::min(pickupDelivery), std::ranges::min(deliveryPickup)});
-    auto const tieBreak = std::min(direct, crossed).second;
+    // Break ties by the cheaper of the two ways to match both endpoints.
+    // Each matching costs as much as its more expensive connection.
+    auto const direct
+        = std::max(std::ranges::min(pickups), std::ranges::min(deliveries));
+    auto const crossed = std::max(std::ranges::min(pickupDelivery),
+                                  std::ranges::min(deliveryPickup));
+    auto const tieBreak = std::min(direct, crossed);
 
     consider(first, second, closest(pickups, deliveryPickup), tieBreak);
     consider(first, delivery2, closest(pickupDelivery, deliveries), tieBreak);
@@ -181,7 +180,7 @@ std::vector<std::vector<Neighbourhood::Candidate>> Neighbourhood::select() const
     for (auto &row : prox)
         row.reserve(numNeighbours + 1);
 
-    std::vector<std::pair<Candidate, Candidate>> bestByDirection(
+    std::vector<std::array<Candidate, 2>> bestByDirection(
         numNeighbours >= 2 ? numRequests : 0);
 
     auto const consider
@@ -201,16 +200,15 @@ std::vector<std::vector<Neighbourhood::Candidate>> Neighbourhood::select() const
 
         if (!bestByDirection.empty())
         {
-            // The first arc goes from the lower request index to the higher.
-            auto [out, in] = arcCosts;
+            // The higher-indexed request sees the arcs in reverse.
             if (row > request)
-                std::swap(out, in);
+                std::ranges::reverse(arcCosts);
 
-            auto &[outgoing, incoming] = bestByDirection[row];
-            if (candidate < outgoing && out != std::numeric_limits<Cost>::max())
-                outgoing = candidate;
-            if (candidate < incoming && in != std::numeric_limits<Cost>::max())
-                incoming = candidate;
+            auto &best = bestByDirection[row];
+            for (size_t direction = 0; direction < best.size(); ++direction)
+                if (candidate < best[direction]
+                    && arcCosts[direction] != std::numeric_limits<Cost>::max())
+                    best[direction] = candidate;
         }
 
         auto &neighbours = prox[row];
@@ -218,18 +216,14 @@ std::vector<std::vector<Neighbourhood::Candidate>> Neighbourhood::select() const
         if (full && candidate >= neighbours.back())
             return;
 
-        auto const pos = std::ranges::lower_bound(neighbours, candidate);
-
-        // Each row sees clients first, in index order. Other members of
-        // the same group at this cost must precede the insertion point.
+        // Clients are considered before any shipment endpoints.
         if (target < clients.size() && clients[target].group)
-        {
-            auto prev = pos;
-            while (prev != neighbours.begin() && (--prev)->cost == cost)
-                if (clients[prev->target].group == clients[target].group)
+            for (auto const &other : neighbours)
+                if (other.cost == cost
+                    && clients[other.target].group == clients[target].group)
                     return;
-        }
 
+        auto const pos = std::ranges::lower_bound(neighbours, candidate);
         neighbours.insert(pos, candidate);
         if (full)
             neighbours.pop_back();
@@ -250,8 +244,7 @@ std::vector<std::vector<Neighbourhood::Candidate>> Neighbourhood::select() const
     for (size_t request = 0; request < bestByDirection.size(); ++request)
     {
         auto &row = prox[request];
-        auto const &[outgoing, incoming] = bestByDirection[request];
-        auto const &required = std::max(outgoing, incoming);
+        auto const required = std::ranges::max(bestByDirection[request]);
         if (required.cost == std::numeric_limits<Cost>::max()
             || std::ranges::binary_search(row, required))
             continue;
