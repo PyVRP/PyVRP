@@ -32,6 +32,8 @@ constexpr size_t BLOCK_SIZE = 64;
  */
 class Neighbourhood
 {
+    using ArcCosts = std::array<Cost, 2>;
+
     // Keep candidates trivially copyable so vector insertions can use memmove.
     struct Candidate
     {
@@ -46,10 +48,9 @@ class Neighbourhood
     NeighbourhoodParams const &params_;
     std::vector<std::tuple<Cost, Cost, size_t>> profiles_;
 
-    static std::array<Cost, 2> closestCosts(std::array<Cost, 2> firstArc,
-                                            std::array<Cost, 2> secondArc);
+    static ArcCosts closest(ArcCosts firstArc, ArcCosts secondArc);
 
-    std::array<Cost, 2> arcs(auto const &first, auto const &second) const;
+    ArcCosts arcs(auto const &first, auto const &second) const;
 
     void evaluate(size_t first, size_t second, auto const &consider) const;
 
@@ -61,16 +62,16 @@ public:
     std::unordered_map<Activity, std::vector<Activity>> neighbours() const;
 };
 
-std::array<Cost, 2> Neighbourhood::closestCosts(std::array<Cost, 2> firstArc,
-                                                std::array<Cost, 2> secondArc)
+Neighbourhood::ArcCosts Neighbourhood::closest(ArcCosts firstArc,
+                                               ArcCosts secondArc)
 {
     auto const [firstOut, firstIn] = firstArc;
     auto const [secondOut, secondIn] = secondArc;
     return {std::min(firstOut, secondOut), std::min(firstIn, secondIn)};
 }
 
-std::array<Cost, 2> Neighbourhood::arcs(auto const &first,
-                                        auto const &second) const
+Neighbourhood::ArcCosts Neighbourhood::arcs(auto const &first,
+                                            auto const &second) const
 {
     auto const arcCost = [this](auto const &from, auto const &to)
     {
@@ -122,9 +123,9 @@ void Neighbourhood::evaluate(size_t first,
         if (from.group && from.group == to.group)
             return;  // mutually exclusive
 
-        auto const [out, in] = arcs(from, to);
-        consider(first, second, {out, in});
-        consider(second, first, {in, out});
+        auto const costs = arcs(from, to);
+        consider(first, second, costs);
+        consider(second, first, costs);
         return;
     }
 
@@ -136,11 +137,10 @@ void Neighbourhood::evaluate(size_t first,
         auto const &from = data_.client(first);
         auto const pickupCosts = arcs(from, to.pickup);
         auto const deliveryCosts = arcs(from, to.delivery);
-        auto const [out, in] = closestCosts(pickupCosts, deliveryCosts);
 
         consider(first, second, pickupCosts);
         consider(first, delivery2, deliveryCosts);
-        consider(second, first, {in, out});
+        consider(second, first, closest(pickupCosts, deliveryCosts));
         return;
     }
 
@@ -151,12 +151,6 @@ void Neighbourhood::evaluate(size_t first,
     auto const deliveryPickup = arcs(from.delivery, to.pickup);
     auto const deliveries = arcs(from.delivery, to.delivery);
 
-    auto const toPickup2 = closestCosts(pickups, deliveryPickup);
-    auto const toDelivery2 = closestCosts(pickupDelivery, deliveries);
-    auto const [fromPickup1, toPickup1] = closestCosts(pickups, pickupDelivery);
-    auto const [fromDelivery1, toDelivery1]
-        = closestCosts(deliveryPickup, deliveries);
-
     // Match the closest endpoints first. The cost of connecting
     // the remaining endpoints breaks ties in activity proximity.
     auto const direct = std::minmax(
@@ -165,10 +159,10 @@ void Neighbourhood::evaluate(size_t first,
         {std::ranges::min(pickupDelivery), std::ranges::min(deliveryPickup)});
     auto const tieBreak = std::min(direct, crossed).second;
 
-    consider(first, second, toPickup2, tieBreak);
-    consider(first, delivery2, toDelivery2, tieBreak);
-    consider(second, first, {toPickup1, fromPickup1}, tieBreak);
-    consider(second, delivery1, {toDelivery1, fromDelivery1}, tieBreak);
+    consider(first, second, closest(pickups, deliveryPickup), tieBreak);
+    consider(first, delivery2, closest(pickupDelivery, deliveries), tieBreak);
+    consider(second, first, closest(pickups, pickupDelivery), tieBreak);
+    consider(second, delivery1, closest(deliveryPickup, deliveries), tieBreak);
 }
 
 std::vector<std::vector<Neighbourhood::Candidate>> Neighbourhood::select() const
@@ -190,17 +184,14 @@ std::vector<std::vector<Neighbourhood::Candidate>> Neighbourhood::select() const
     std::vector<std::pair<Candidate, Candidate>> bestByDirection(
         numNeighbours >= 2 ? numRequests : 0);
 
-    auto const consider = [&](size_t row,
-                              size_t target,
-                              std::array<Cost, 2> arcCosts,
-                              Cost tieBreak = 0)
+    auto const consider
+        = [&](size_t row, size_t target, ArcCosts arcCosts, Cost tieBreak = 0)
     {
-        auto const [out, in] = arcCosts;
-        auto cost = std::min(out, in);
+        auto cost = std::ranges::min(arcCosts);
         if (cost == std::numeric_limits<Cost>::max())
             return;
 
-        // Deliveries share their pickup's prize.
+        // A delivery belongs to the same request as its pickup.
         auto const request
             = target < numRequests ? target : target - shipments.size();
         cost -= request < clients.size()
@@ -210,6 +201,11 @@ std::vector<std::vector<Neighbourhood::Candidate>> Neighbourhood::select() const
 
         if (!bestByDirection.empty())
         {
+            // The first arc goes from the lower request index to the higher.
+            auto [out, in] = arcCosts;
+            if (row > request)
+                std::swap(out, in);
+
             auto &[outgoing, incoming] = bestByDirection[row];
             if (candidate < outgoing && out != std::numeric_limits<Cost>::max())
                 outgoing = candidate;
