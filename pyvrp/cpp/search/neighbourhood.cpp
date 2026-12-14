@@ -19,7 +19,14 @@ namespace
 constexpr size_t BLOCK_SIZE = 64;
 
 // Order by proximity, then the shipment tie-break, then target index.
-using Candidate = std::tuple<Cost, Cost, size_t>;
+struct Candidate
+{
+    Cost cost;
+    Cost tieBreak;
+    size_t target;
+
+    auto operator<=>(Candidate const &) const = default;
+};
 
 std::array<Cost, 2> closestCosts(std::array<Cost, 2> firstArc,
                                  std::array<Cost, 2> secondArc)
@@ -29,45 +36,47 @@ std::array<Cost, 2> closestCosts(std::array<Cost, 2> firstArc,
     return {std::min(firstOut, secondOut), std::min(firstIn, secondIn)};
 }
 
-void evaluatePair(ProblemData const &data,
-                  size_t firstRequest,
-                  size_t secondRequest,
+void evaluatePair(std::vector<pyvrp::Client> const &clients,
+                  std::vector<pyvrp::Shipment> const &shipments,
+                  size_t first,
+                  size_t second,
                   auto const &arcs,
                   auto const &consider)
 {
-    auto const numClients = data.numClients();
+    auto const numClients = clients.size();
+
     // Clients come first. A shipment's request index is its pickup index.
-    if (secondRequest < numClients)
+    if (second < numClients)
     {
-        auto const &from = data.client(firstRequest);
-        auto const &to = data.client(secondRequest);
+        auto const &from = clients[first];
+        auto const &to = clients[second];
         if (from.group && from.group == to.group)
             return;  // mutually exclusive
 
         auto const [out, in] = arcs(from, to);
-        consider(firstRequest, secondRequest, to.prize, {out, in});
-        consider(secondRequest, firstRequest, from.prize, {in, out});
+        consider(first, second, to.prize, {out, in});
+        consider(second, first, from.prize, {in, out});
         return;
     }
 
-    auto const numShipments = data.numShipments();
-    auto const &to = data.shipment(secondRequest - numClients);
-    auto const delivery2 = secondRequest + numShipments;
-    if (firstRequest < numClients)
+    auto const numShipments = shipments.size();
+    auto const &to = shipments[second - numClients];
+    auto const delivery2 = second + numShipments;
+    if (first < numClients)
     {
-        auto const &from = data.client(firstRequest);
+        auto const &from = clients[first];
         auto const pickupCosts = arcs(from, to.pickup);
         auto const deliveryCosts = arcs(from, to.delivery);
         auto const [out, in] = closestCosts(pickupCosts, deliveryCosts);
 
-        consider(firstRequest, secondRequest, to.prize, pickupCosts);
-        consider(firstRequest, delivery2, to.prize, deliveryCosts);
-        consider(secondRequest, firstRequest, from.prize, {in, out});
+        consider(first, second, to.prize, pickupCosts);
+        consider(first, delivery2, to.prize, deliveryCosts);
+        consider(second, first, from.prize, {in, out});
         return;
     }
 
-    auto const &from = data.shipment(firstRequest - numClients);
-    auto const delivery1 = firstRequest + numShipments;
+    auto const &from = shipments[first - numClients];
+    auto const delivery1 = first + numShipments;
     auto const pickups = arcs(from.pickup, to.pickup);
     auto const pickupDelivery = arcs(from.pickup, to.delivery);
     auto const deliveryPickup = arcs(from.delivery, to.pickup);
@@ -87,18 +96,11 @@ void evaluatePair(ProblemData const &data,
         {std::ranges::min(pickupDelivery), std::ranges::min(deliveryPickup)});
     auto const tieBreak = std::min(direct, crossed).second;
 
-    consider(firstRequest, secondRequest, to.prize, toPickup2, tieBreak);
-    consider(firstRequest, delivery2, to.prize, toDelivery2, tieBreak);
-    consider(secondRequest,
-             firstRequest,
-             from.prize,
-             {toPickup1, fromPickup1},
-             tieBreak);
-    consider(secondRequest,
-             delivery1,
-             from.prize,
-             {toDelivery1, fromDelivery1},
-             tieBreak);
+    consider(first, second, to.prize, toPickup2, tieBreak);
+    consider(first, delivery2, to.prize, toDelivery2, tieBreak);
+    consider(second, first, from.prize, {toPickup1, fromPickup1}, tieBreak);
+    consider(
+        second, delivery1, from.prize, {toDelivery1, fromDelivery1}, tieBreak);
 }
 
 void computeProximities(ProblemData const &data,
@@ -106,60 +108,62 @@ void computeProximities(ProblemData const &data,
                         auto const &consider)
 {
     auto const maxCost = std::numeric_limits<Cost>::max();
-    // We only consider vehicle types with different cost profiles, that is,
-    // different unit costs and/or matrix profiles.
+
+    // Only evaluate distinct combinations of unit costs and routing profile.
     std::vector<std::tuple<Cost, Cost, size_t>> profiles;
     for (auto const &vehType : data.vehicleTypes())
         profiles.emplace_back(vehType.unitDistanceCost,
                               vehType.unitDurationCost,
                               vehType.profile);
 
-    std::sort(profiles.begin(), profiles.end());
-    profiles.erase(std::unique(profiles.begin(), profiles.end()),
-                   profiles.end());
+    std::ranges::sort(profiles);
+    profiles.erase(std::ranges::unique(profiles).begin(), profiles.end());
 
-    auto const arcCost
-        = [&](auto const &from, auto const &to, auto const &costProfile)
+    auto const arcCost = [&](auto const &from, auto const &to)
     {
-        auto const &[unitDistanceCost, unitDurationCost, profile] = costProfile;
-        auto const distance
-            = data.distanceMatrix(profile)(from.location, to.location);
-        auto const duration
-            = data.durationMatrix(profile)(from.location, to.location);
         auto const available = to.twLate - from.twEarly;
-        if (distance >= MAX_VALUE || duration >= MAX_VALUE
-            || duration > available
-            || from.serviceDuration > available - duration)
+        if (from.serviceDuration > available)
             return maxCost;
 
-        auto const serviceAndTravel = from.serviceDuration + duration;
-        auto const minWait
-            = std::max(serviceAndTravel, to.twEarly - from.twLate)
-              - serviceAndTravel;
-        return unitDistanceCost * static_cast<Cost>(distance)
-               + unitDurationCost * static_cast<Cost>(duration + minWait)
-               + Cost(params.weightWaitTime * static_cast<double>(minWait));
-    };
+        auto best = maxCost;
+        for (auto const &[distCost, durCost, profile] : profiles)
+        {
+            auto const distance
+                = data.distanceMatrix(profile)(from.location, to.location);
+            auto const duration
+                = data.durationMatrix(profile)(from.location, to.location);
+            if (distance >= MAX_VALUE || duration >= MAX_VALUE
+                || duration > available - from.serviceDuration)
+                continue;
 
-    auto const arcs = [&](auto const &from, auto const &to)
-    {
-        std::array best{maxCost, maxCost};
-        for (auto const &profile : profiles)
-            best = closestCosts(
-                best, {arcCost(from, to, profile), arcCost(to, from, profile)});
+            auto const serviceAndTravel = from.serviceDuration + duration;
+            auto const wait
+                = std::max(serviceAndTravel, to.twEarly - from.twLate)
+                  - serviceAndTravel;
+            auto const cost
+                = distCost * static_cast<Cost>(distance)
+                  + durCost * static_cast<Cost>(duration + wait)
+                  + Cost(params.weightWaitTime * static_cast<double>(wait));
+            best = std::min(best, cost);
+        }
+
         return best;
     };
 
+    auto const arcs = [&](auto const &from, auto const &to)
+    { return std::array{arcCost(from, to), arcCost(to, from)}; };
+
     // Visit each pair once, in column blocks for cache locality.
-    auto const numRequests = data.numClients() + data.numShipments();
+    auto const &clients = data.clients();
+    auto const &shipments = data.shipments();
+    auto const numRequests = clients.size() + shipments.size();
     for (size_t block = 0; block < numRequests; block += BLOCK_SIZE)
     {
         auto const end = std::min(block + BLOCK_SIZE, numRequests);
-        for (size_t firstRequest = 0; firstRequest < end; ++firstRequest)
-            for (size_t secondRequest = std::max(block, firstRequest + 1);
-                 secondRequest < end;
-                 ++secondRequest)
-                evaluatePair(data, firstRequest, secondRequest, arcs, consider);
+        for (size_t first = 0; first < end; ++first)
+            for (size_t second = std::max(block, first + 1); second < end;
+                 ++second)
+                evaluatePair(clients, shipments, first, second, arcs, consider);
     }
 }
 
@@ -181,25 +185,23 @@ selectCandidates(ProblemData const &data, NeighbourhoodParams const &params)
     auto const &clients = data.clients();
     auto const numShipments = data.numShipments();
     auto const numRequests = clients.size() + numShipments;
-    auto const numNodes = numRequests + numShipments;
     std::vector<std::vector<Candidate>> prox(numRequests);
     if (numRequests < 2)
         return prox;
 
-    // Exclude the owner and, for shipments, its delivery.
-    size_t const excluded = numShipments ? 2 : 1;
+    // Exclude the request itself and, for shipments, its delivery.
+    auto const numTargets = numRequests + numShipments;
     auto const numNeighbours
-        = std::min(params.numNeighbours, numNodes - excluded);
+        = std::min(params.numNeighbours, numTargets - (numShipments ? 2 : 1));
+    for (auto &row : prox)
+        row.reserve(numNeighbours + 1);
 
     auto const maxCost = std::numeric_limits<Cost>::max();
-    Candidate const empty{maxCost, 0, numNodes};
-    for (auto &row : prox)
-        row.reserve(numNeighbours);
-
+    Candidate const empty{maxCost, 0, numTargets};
     auto const coverDirections
         = params.symmetricProximity && numNeighbours >= 2;
     std::vector<std::pair<Candidate, Candidate>> bestByDirection(
-        coverDirections ? prox.size() : 0, {empty, empty});
+        coverDirections ? numRequests : 0, {empty, empty});
 
     auto const consider = [&](size_t row,
                               size_t target,
@@ -211,8 +213,8 @@ selectCandidates(ProblemData const &data, NeighbourhoodParams const &params)
         auto cost = params.symmetricProximity ? std::min(out, in) : out;
         if (cost == maxCost)
             return;
-        cost -= prize;
 
+        cost -= prize;
         Candidate const candidate{cost, tieBreak, target};
 
         if (coverDirections)
@@ -224,46 +226,43 @@ selectCandidates(ProblemData const &data, NeighbourhoodParams const &params)
                 incoming = candidate;
         }
 
-        auto &heap = prox[row];
-        auto const full = heap.size() == numNeighbours;
-        if (full && !(candidate < heap.front()))
+        auto &neighbours = prox[row];
+        auto const full = neighbours.size() == numNeighbours;
+        if (full && candidate >= neighbours.back())
             return;
 
-        // Each row visits client targets first, in increasing index order.
-        // The lowest-index member of any group comes first at a given cost.
-        if (target < clients.size() && clients[target].group)
-            for (auto const &[other, tie, neighbour] : heap)
-                if (other == cost
-                    && clients[neighbour].group == clients[target].group)
-                    return;
+        auto const pos = std::ranges::lower_bound(neighbours, candidate);
 
-        if (full)
+        // Each row sees clients first, in index order. Other members of
+        // the same group at this cost must precede the insertion point.
+        if (target < clients.size() && clients[target].group)
         {
-            std::pop_heap(heap.begin(), heap.end());
-            heap.pop_back();
+            auto prev = pos;
+            while (prev != neighbours.begin() && (--prev)->cost == cost)
+                if (clients[prev->target].group == clients[target].group)
+                    return;
         }
 
-        heap.push_back(candidate);
-        std::push_heap(heap.begin(), heap.end());
+        neighbours.insert(pos, candidate);
+        if (full)
+            neighbours.pop_back();
     };
 
     computeProximities(data, params, consider);
 
-    // The closer direction is already in the heap. Reserve a slot for the
+    // The closer direction is already in the row. Reserve a slot for the
     // other if the cutoff or a group tie displaced it.
     for (size_t request = 0; request < bestByDirection.size(); ++request)
     {
         auto &row = prox[request];
         auto const &[outgoing, incoming] = bestByDirection[request];
         auto const &required = std::max(outgoing, incoming);
-        if (required == empty
-            || std::find(row.begin(), row.end(), required) != row.end())
+        if (required == empty || std::ranges::binary_search(row, required))
             continue;
 
         if (row.size() == numNeighbours)
-            row.front() = required;
-        else
-            row.push_back(required);
+            row.pop_back();
+        row.insert(std::ranges::lower_bound(row, required), required);
     }
 
     return prox;
@@ -287,7 +286,7 @@ pyvrp::search::computeNeighbours(ProblemData const &data,
 {
     auto const numClients = data.numClients();
     auto const numShipments = data.numShipments();
-    auto prox = selectCandidates(data, params);
+    auto const prox = selectCandidates(data, params);
 
     std::vector<Activity> activities;
     activities.reserve(numClients + 2 * numShipments);
@@ -302,13 +301,11 @@ pyvrp::search::computeNeighbours(ProblemData const &data,
     neighbours.reserve(prox.size());
     for (size_t request = 0; request != prox.size(); ++request)
     {
-        auto &row = prox[request];
-        std::sort(row.begin(), row.end());
-
+        auto const &row = prox[request];
         auto &neighbourhood = neighbours[activities[request]];
         neighbourhood.reserve(row.size());
-        for (auto const &[cost, tie, target] : row)
-            neighbourhood.push_back(activities[target]);
+        for (auto const &candidate : row)
+            neighbourhood.push_back(activities[candidate.target]);
     }
 
     return neighbours;
