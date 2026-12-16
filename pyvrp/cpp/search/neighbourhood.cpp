@@ -102,6 +102,7 @@ Neighbourhood::ArcCosts Neighbourhood::arcs(auto const &first,
             auto const wait = std::max(gap, elapsed) - elapsed;
             auto const travel = distCost * static_cast<Cost>(distance)
                                 + durCost * static_cast<Cost>(duration);
+
             // Long waits between time windows can hide nearby activities.
             // Limit the extra penalty, keeping the full cost of waiting.
             auto const penalty
