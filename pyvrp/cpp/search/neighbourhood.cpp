@@ -32,7 +32,7 @@ constexpr size_t BLOCK_SIZE = 64;
  */
 class Neighbourhood
 {
-    using ArcCosts = std::array<Cost, 2>;
+    using ArcCosts = std::array<Cost, 2>;  // (incoming, outgoing)
 
     struct Candidate
     {
@@ -45,14 +45,20 @@ class Neighbourhood
 
     ProblemData const &data_;
     NeighbourhoodParams const &params_;
+
+    // Cost profiles (of each vehicle type) are evaluated only once.
     std::vector<std::tuple<Cost, Cost, size_t>> profiles_;
 
-    static ArcCosts closest(ArcCosts firstArc, ArcCosts secondArc);
+    // Returns the lower of the two costs in each direction.
+    static ArcCosts closest(ArcCosts first, ArcCosts second);
 
+    // Finds the cheapest feasible arc in each direction across profiles.
     ArcCosts arcs(auto const &first, auto const &second) const;
 
+    // Passes candidate neighbours for both requests to consider().
     void evaluate(size_t first, size_t second, auto const &consider) const;
 
+    // Selects and ranks each request's neighbours by proximity.
     std::vector<std::vector<Candidate>> select() const;
 
 public:
@@ -61,12 +67,11 @@ public:
     std::unordered_map<Activity, std::vector<Activity>> neighbours() const;
 };
 
-Neighbourhood::ArcCosts Neighbourhood::closest(ArcCosts firstArc,
-                                               ArcCosts secondArc)
+Neighbourhood::ArcCosts Neighbourhood::closest(ArcCosts first, ArcCosts second)
 {
-    auto const [firstOut, firstIn] = firstArc;
-    auto const [secondOut, secondIn] = secondArc;
-    return {std::min(firstOut, secondOut), std::min(firstIn, secondIn)};
+    auto const [in1, out1] = first;
+    auto const [in2, out2] = second;
+    return {std::min(in1, in2), std::min(out1, out2)};
 }
 
 Neighbourhood::ArcCosts Neighbourhood::arcs(auto const &first,
@@ -109,7 +114,7 @@ Neighbourhood::ArcCosts Neighbourhood::arcs(auto const &first,
         return best;
     };
 
-    return {arcCost(first, second), arcCost(second, first)};
+    return {arcCost(second, first), arcCost(first, second)};
 }
 
 void Neighbourhood::evaluate(size_t first,
@@ -265,7 +270,6 @@ Neighbourhood::Neighbourhood(ProblemData const &data,
                              NeighbourhoodParams const &params)
     : data_(data), params_(params)
 {
-    // Evaluate each combination of unit costs and profile once.
     for (auto const &vehType : data.vehicleTypes())
         profiles_.emplace_back(vehType.unitDistanceCost,
                                vehType.unitDurationCost,
@@ -293,12 +297,13 @@ Neighbourhood::neighbours() const
 
     std::unordered_map<Activity, std::vector<Activity>> neighbours;
     neighbours.reserve(prox.size());
-    for (size_t request = 0; request != prox.size(); ++request)
+
+    for (size_t idx = 0; idx != prox.size(); ++idx)
     {
-        auto const &row = prox[request];
-        auto &neighbourhood = neighbours[activities[request]];
-        neighbourhood.reserve(row.size());
-        for (auto const &candidate : row)
+        auto &neighbourhood = neighbours[activities[idx]];
+        neighbourhood.reserve(prox[idx].size());
+
+        for (auto const &candidate : prox[idx])
             neighbourhood.push_back(activities[candidate.target]);
     }
 
