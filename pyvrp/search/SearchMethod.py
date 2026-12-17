@@ -16,7 +16,8 @@ class SearchMethod(Protocol):  # pragma: no cover
     ) -> Solution:
         """
         Search around the given solution, and returns a new solution that is
-        hopefully better.
+        hopefully better. Under the given cost evaluator, the returned solution
+        must never be worse than the one passed in.
 
         Parameters
         ----------

@@ -430,6 +430,22 @@ def test_route_schedule(ok_small, visits: list[int]):
     assert_equal(time_warp, route.time_warp())
 
 
+def test_schedule_end_time_with_duration_violation(ok_small):
+    """
+    Tests that route and schedule end times agree after a duration violation.
+    """
+    veh_type = ok_small.vehicle_type(0).replace(shift_duration=1)
+    data = ok_small.replace(vehicle_types=[veh_type])
+
+    # The route obviously has time warp: its allowed shift duration is far too
+    # short to visit C0 and return the depot.
+    route = Route(data, [0], 0)
+    assert_(route.has_time_warp())
+
+    schedule = route.schedule()
+    assert_equal(route.end_time(), schedule[-1].end_time)
+
+
 def test_schedule_release_after_reload_depot_closes(ok_small_multiple_trips):
     """
     Tests that waiting for a release after depot closing must affect the

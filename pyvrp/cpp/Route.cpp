@@ -341,7 +341,7 @@ void Route::setSchedule(ProblemData const &data, Activities const &activities)
     handle({Activity::ActivityType::DEPOT, vehData.endDepot},
            releaseTimes.size(),
            std::max(end.twEarly, vehData.twEarly),
-           std::min(end.twLate, vehData.twLate),
+           endTime(),
            0);
 }
 

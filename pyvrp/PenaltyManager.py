@@ -157,6 +157,7 @@ class PenaltyManager:
             initial_penalties[0] + list(initial_penalties[1:]),
             params.min_penalty,
             params.max_penalty,
+            dtype=float,
         )
 
         # For each penalty dimension, track the recent violations and the
