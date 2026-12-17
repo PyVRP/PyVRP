@@ -7,10 +7,12 @@ from pyvrp import (
     Client,
     Depot,
     Location,
+    MutuallyExclusiveGroup,
     ProblemData,
     Shipment,
     VehicleType,
 )
+from pyvrp.constants import MAX_VALUE
 from pyvrp.search import NeighbourhoodParams, compute_neighbours
 
 _INT_MAX = np.iinfo(np.int64).max
@@ -29,18 +31,17 @@ def test_neighbourhood_params_raises_for_empty_neighbourhoods():
     (
         "weight_wait_time",
         "num_neighbours",
-        "symmetric_proximity",
         "idx_check",
         "expected_neighbours_check",
     ),
     [
-        (20, 10, True, 1,
+        (20, 10, 1,
          {0, 2, 3, 4, 5, 6, 7, 44, 45, 99}),
         # From original C++ implementation
-        (18, 34, True, 0,
+        (18, 34, 0,
          {1, 2, 3, 4, 5, 6, 7, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 52,
           53, 54, 59, 60, 67, 68, 69, 72, 77, 78, 80, 87, 89, 97, 99}),
-        (18, 34, True, 98,
+        (18, 34, 98,
          {8, 9, 10, 11, 12, 13, 14, 15, 19, 21, 23, 46, 51, 52, 54, 55, 56, 57,
           58, 59, 63, 64, 65, 68, 73, 79, 81, 82, 85, 86, 87, 89, 90, 97}),
     ],
@@ -50,18 +51,13 @@ def test_compute_neighbours(
     rc208,
     weight_wait_time: int,
     num_neighbours: int,
-    symmetric_proximity: bool,
     idx_check: int,
     expected_neighbours_check: set[int],
 ):
     """
-    Tests ``compute_neighbours`` on several well-understood cases.
+    Tests that ``compute_neighbours`` selects the expected neighbours on RC208.
     """
-    params = NeighbourhoodParams(
-        weight_wait_time,
-        num_neighbours,
-        symmetric_proximity,
-    )
+    params = NeighbourhoodParams(weight_wait_time, num_neighbours)
     neighbours = compute_neighbours(rc208, params)
 
     assert_equal(len(neighbours), rc208.num_clients)
@@ -114,29 +110,84 @@ def test_more_neighbours_than_instance_size(rc208):
         assert_equal(len(neighb), rc208.num_clients - 1)
 
 
+def test_missing_arcs_and_one_way_pairs():
+    """
+    Either direction admits a pair, but prizes cannot promote missing arcs.
+    """
+    distances = np.full((5, 5), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[2, 1] = 1
+    distances[1, 3] = distances[3, 1] = 10
+    durations = distances.copy()
+    distances[1, 2] = MAX_VALUE
+    distances[:4, 4] = MAX_VALUE
+    durations[4, :4] = MAX_VALUE
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(5)],
+        clients=[
+            Client(1),
+            Client(2),
+            Client(3),
+            Client(4, prize=2 * MAX_VALUE),
+        ],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[durations],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("C1")])
+    assert_equal(neighbours[Activity("C1")], [Activity("C0")])
+
+
+def test_missing_direction_adds_only_one_neighbour():
+    """
+    Add only the best connection in a direction that is completely missing.
+    """
+    distances = np.full((7, 7), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[1, 2:] = MAX_VALUE
+    distances[1, 2:4] = [100, 200]
+    distances[2:, 1] = [MAX_VALUE, MAX_VALUE, 1, 2, 3]
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(7)],
+        clients=[Client(idx) for idx in range(1, 7)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 3))
+    assert_equal(
+        neighbours[Activity("C0")],
+        [Activity("C3"), Activity("C4"), Activity("C1")],
+    )
+
+
 def test_proximity_with_large_durations(small_cvrp):
     """
     Tests that proximity handles overflow in arrival and underflow in waiting.
     """
-    # Between clients, the old calculation computed 0 - _INT_MAX - _INT_MAX,
-    # which underflows. Actual waiting is zero.
-    durations = np.full_like(small_cvrp.duration_matrix(0), _INT_MAX)
+    # Between clients, the old calculation computed 0 - _INT_MAX - duration,
+    # which underflows even with duration below the missing-arc sentinel.
+    # Actual waiting is zero.
+    durations = np.full_like(small_cvrp.duration_matrix(0), MAX_VALUE - 1)
     np.fill_diagonal(durations, 0)
 
-    # C0's earliest arrival anywhere is at _INT_MAX + _INT_MAX: that's
-    # infeasible and overflows.
+    # C0 can only start service at _INT_MAX and C1 needs _INT_MAX to finish
+    # service. Any positive travel time puts their next arrival out of range.
     clients = small_cvrp.clients()
     clients[0] = Client(clients[0].location, [0], tw_early=_INT_MAX)
+    clients[1] = Client(clients[1].location, [0], service_duration=_INT_MAX)
 
     data = small_cvrp.replace(clients=clients, duration_matrices=[durations])
-    params = NeighbourhoodParams(2, 1, symmetric_proximity=False)
+    params = NeighbourhoodParams(2, small_cvrp.num_clients)
 
-    # With zero waiting and no duration costs, other clients still choose
-    # their closest neighbour by distance, just as in the original instance.
+    # Only C0 and C1 cannot reach each other in either direction. All other
+    # pairs still have a feasible connection with zero waiting time.
     expected = compute_neighbours(small_cvrp, params)
-
-    # All outgoing arcs from C0 tie in cost, so C1 wins by index.
-    expected[Activity("C0")] = [Activity("C1")]
+    expected[Activity("C0")].remove(Activity("C1"))
+    expected[Activity("C1")].remove(Activity("C0"))
     assert_equal(compute_neighbours(data, params), expected)
 
 
@@ -159,24 +210,126 @@ def test_proximity_with_prizes(prize_collecting):
     assert_(count_19 > count_35)
 
 
+def test_only_candidate_prize_offsets_proximity():
+    """
+    Tests that only the candidate's prize offsets proximity.
+    """
+    distances = np.full((4, 4), 1_000, dtype=int)
+    np.fill_diagonal(distances, 0)
+    distances[1, 2], distances[2, 1] = 50, 60
+    distances[1, 3] = 55
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(4)],
+        clients=[Client(1, prize=100), Client(2), Client(3, prize=10)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
+
+
+def test_client_and_shipment_neighbours_use_full_shipment_prize():
+    """
+    Both kinds of row use the full shipment prize for a delivery candidate.
+    """
+    distances = np.full((7, 7), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    for source in [1, 4]:  # client and source shipment's delivery
+        distances[source, 2] = distances[2, source] = 2
+        distances[source, 6] = distances[6, source] = 8
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(7)],
+        clients=[Client(1), Client(2)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        shipments=[Shipment(3, 4), Shipment(5, 6, prize=7)],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("U1")])
+    assert_equal(neighbours[Activity("L0")], [Activity("U1")])
+
+
+def test_high_prize_clients_are_not_crowded_out_by_shipments():
+    """
+    Many colocated low-prize shipments must leave room for valuable clients.
+    """
+    distances = np.array([[0, 1, 1], [1, 0, 10], [1, 10, 0]])
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(3)],
+        clients=[Client(1, prize=10_000), Client(2, prize=10_000)],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        shipments=[Shipment(1, 1, prize=1) for _ in range(30)],
+    )
+    neighbours = compute_neighbours(data)
+    assert_equal(len(neighbours[Activity("C0")]), 50)
+    assert_equal(neighbours[Activity("C0")][0], Activity("C1"))
+    assert_equal(
+        neighbours[Activity("L0")][:2], [Activity("C0"), Activity("C1")]
+    )
+
+
+def test_prizes_preserve_group_exclusions():
+    """
+    Even the largest prize must not promote a same-group candidate.
+    """
+    distances = np.full((4, 4), 100, dtype=int)
+    np.fill_diagonal(distances, 0)
+    data = ProblemData(
+        locations=[Location(idx, 0) for idx in range(4)],
+        clients=[
+            Client(1, group=0, required=False),
+            Client(2, group=0, prize=np.finfo(float).max, required=False),
+            Client(3),
+        ],
+        depots=[Depot(0)],
+        vehicle_types=[VehicleType()],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+        groups=[MutuallyExclusiveGroup([0, 1])],
+    )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("C0")], [Activity("C2")])
+
+
 def test_proximity_with_mutually_exclusive_groups(
     ok_small_mutually_exclusive_groups,
 ):
     """
-    Tests that clients that are a member of a mutually exclusive group are not
-    in each other's neighbourhood.
+    Tests that equally close members of a group share one neighbour slot
+    and that each member's own neighbours are outside the group.
     """
-    params = NeighbourhoodParams(0, num_neighbours=1)
-    neighbours = compute_neighbours(ok_small_mutually_exclusive_groups, params)
+    data = ok_small_mutually_exclusive_groups
+    distances = data.distance_matrix(0).copy()
+    distances[4, 1:4] = [1, 1, 2]  # C3 to group members C0, C1, and C2
+    data = data.replace(distance_matrices=[distances])
 
-    group = ok_small_mutually_exclusive_groups.group(0)
-    members = group.clients
-    for client in members:
-        act = Activity(f"C{client}")
-        assert_(
-            all(Activity(f"C{other}") not in neighbours[act]
-            for other in members)
-        )
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 2))
+    assert_equal(neighbours[Activity("C3")], [Activity("C0"), Activity("C2")])
+    for client in data.group(0).clients:
+        assert_equal(neighbours[Activity(f"C{client}")], [Activity("C3")])
+
+
+def test_group_ties_preserve_both_directions(
+    ok_small_mutually_exclusive_groups,
+):
+    """
+    Tests that tied group members can represent opposite travel directions.
+    """
+    data = ok_small_mutually_exclusive_groups
+    distances = data.distance_matrix(0).copy()
+    distances[4, 1:4] = [1, MAX_VALUE, 2]  # C3 can reach C0 and C2
+    distances[1:4, 4] = [MAX_VALUE, 1, MAX_VALUE]  # only C1 can reach C3
+    data = data.replace(distance_matrices=[distances])
+
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 2))
+    assert_equal(neighbours[Activity("C3")], [Activity("C0"), Activity("C1")])
 
 
 def test_different_routing_costs(ok_small):
@@ -271,16 +424,7 @@ def test_shipments_exclude_either_activity_in_neighbourhood(small_shipments):
         assert_equal(len(neighbourhood), 2 * small_shipments.num_shipments - 2)
 
 
-@pytest.mark.parametrize(
-    ("symmetric_proximity", "expected"),
-    [
-        (False, Activity("C0")),
-        (True, Activity("C1")),
-    ],
-)
-def test_shipment_proximity_uses_pickup_and_delivery(
-    symmetric_proximity: bool, expected: Activity
-):
+def test_shipment_proximity_uses_pickup_and_delivery():
     """
     Tests that shipment proximity considers both pickup and delivery.
     """
@@ -299,16 +443,9 @@ def test_shipment_proximity_uses_pickup_and_delivery(
         shipments=[Shipment(3, 4)],
     )
 
-    params = NeighbourhoodParams(
-        0,
-        num_neighbours=1,
-        symmetric_proximity=symmetric_proximity,
-    )
-
-    # C1 to U0 is close, but that only matters with symmetric proximities
-    # because otherwise the arc is not considered for L0's neighbourhood.
-    neighbours = compute_neighbours(data, params)
-    assert_equal(neighbours[Activity("L0")], [expected])
+    neighbours = compute_neighbours(data, NeighbourhoodParams(0, 1))
+    assert_equal(neighbours[Activity("L0")], [Activity("C1")])
+    assert_equal(neighbours[Activity("C0")], [Activity("L0")])
     assert_equal(neighbours[Activity("C1")], [Activity("U0")])
 
 
@@ -355,3 +492,40 @@ def test_one_client_and_one_shipment_have_neighbours(small_shipments):
     neighbours = compute_neighbours(data)
     assert_equal(len(neighbours[Activity("C0")]), 1)
     assert_equal(len(neighbours[Activity("L0")]), 1)
+
+
+def test_shipment_proximity_breaks_shared_hub_ties(small_shipments):
+    """
+    Tests that the distance between the other endpoints breaks a shared-hub
+    tie. L1, L2, and U3 all share the depot with L0. Their other endpoints are
+    6332, 2941, and 447 away from shipment 0's delivery, respectively.
+    """
+    endpoints = [(0, 3), (0, 1), (0, 7), (8, 0)]
+    shipments = [Shipment(*pair, amount=[1]) for pair in endpoints]
+    data = small_shipments.replace(shipments=shipments)
+    params = NeighbourhoodParams(num_neighbours=2)
+    neighbours = compute_neighbours(data, params)
+    assert_equal(neighbours[Activity("L0")], [Activity("U3"), Activity("L2")])
+
+
+def test_shipment_tie_minimises_worst_connection(small_shipments):
+    """
+    Tests that tied shipments prefer the endpoint matching with the
+    lowest maximum connection cost.
+    """
+    distances = np.full_like(small_shipments.distance_matrix(0), 100)
+    np.fill_diagonal(distances, 0)
+    distances[:2, 2:6] = [[1, 8, 1, 6], [8, 9, 30, 20]]
+    distances[4, 1] = 6
+
+    data = small_shipments.replace(
+        shipments=[Shipment(loc, loc + 1, amount=[1]) for loc in (0, 2, 4)],
+        distance_matrices=[distances],
+        duration_matrices=[distances],
+    )
+    params = NeighbourhoodParams(num_neighbours=1)
+    neighbours = compute_neighbours(data, params)
+
+    # Both pickups cost 1 from L0. L1 offers (1, 9) or (8, 8), while L2
+    # offers (1, 20) or (6, 6). L2 wins via the two crossed connections.
+    assert_equal(neighbours[Activity("L0")], [Activity("L2")])
