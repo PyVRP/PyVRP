@@ -1,9 +1,3 @@
-//
-// Copyright (c) 2026 RoutingLab B.V.
-//
-// This file is part of PyVRP Enterprise. Modifications by RoutingLab B.V. are
-// proprietary. See documentation for upstream copyright and license notices.
-
 #ifndef PYVRP_SEARCH_BINARYOPERATORS_H
 #define PYVRP_SEARCH_BINARYOPERATORS_H
 
