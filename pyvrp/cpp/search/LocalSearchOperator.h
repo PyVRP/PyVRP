@@ -94,7 +94,40 @@ public:
 };
 
 using UnaryOperator = LocalSearchOperator<Route::Node *>;
-using BinaryOperator = LocalSearchOperator<Route::Node *, Route::Node *>;
+
+// Describes the moves a binary operator can make. For a block exchange,
+// numU and numV count consecutive visits starting at U and V. When numV
+// is zero, the block at U is inserted after V.
+struct MoveDescriptor
+{
+    enum class Type
+    {
+        OTHER,
+        EXCHANGE,
+        TAILS,  // exchange the tails after U and V
+    };
+
+    Type type = Type::OTHER;
+    size_t numU = 0;
+    size_t numV = 0;
+};
+
+class BinaryOperator : public LocalSearchOperator<Route::Node *, Route::Node *>
+{
+    MoveDescriptor const description_{};
+
+protected:
+    BinaryOperator(ProblemData const &data, MoveDescriptor description)
+        : LocalSearchOperator(data), description_(description)
+    {
+    }
+
+public:
+    using LocalSearchOperator::LocalSearchOperator;
+
+    // Operators opt in to filtering by describing their move at construction.
+    MoveDescriptor const &description() const { return description_; }
+};
 }  // namespace pyvrp::search
 
 #endif  // PYVRP_SEARCH_LOCALSEARCHOPERATOR_H

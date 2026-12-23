@@ -32,7 +32,7 @@ pyvrp::Solution LocalSearch::operator()(pyvrp::Solution const &solution,
     for (auto *op : unaryOps_)
         op->init(solution_);
 
-    for (auto *op : binaryOps_)
+    for (auto *op : binaryOps_.all())
         op->init(solution_);
 
     if (exhaustive)
@@ -40,6 +40,7 @@ pyvrp::Solution LocalSearch::operator()(pyvrp::Solution const &solution,
     else
         perturbationManager_.perturb(solution_, searchSpace_, costEvaluator);
 
+    binaryOps_.initFilter(solution_, costEvaluator);
     search(costEvaluator);
 
     [[maybe_unused]] auto const stats = statistics();
@@ -54,7 +55,7 @@ pyvrp::Solution LocalSearch::operator()(pyvrp::Solution const &solution,
 
 void LocalSearch::search(CostEvaluator const &costEvaluator)
 {
-    if (unaryOps_.empty() && binaryOps_.empty())
+    if (unaryOps_.empty() && binaryOps_.all().empty())
         return;
 
     searchCompleted_ = false;
@@ -139,7 +140,7 @@ void LocalSearch::shuffle(RandomNumberGenerator &rng)
     searchSpace_.shuffle(rng);
 
     rng.shuffle(unaryOps_.begin(), unaryOps_.end());
-    rng.shuffle(binaryOps_.begin(), binaryOps_.end());
+    binaryOps_.shuffle(rng);
 }
 
 bool LocalSearch::applyUnaryOps(Route::Node *U,
@@ -192,7 +193,7 @@ bool LocalSearch::applyBinaryOps(Route::Node *U,
                                  Route::Node *V,
                                  CostEvaluator const &costEvaluator)
 {
-    for (auto *op : binaryOps_)
+    for (auto *op : binaryOps_.candidates(U, V))
     {
         auto const [deltaCost, shouldApply] = op->evaluate(U, V, costEvaluator);
         if (shouldApply)
@@ -327,10 +328,13 @@ void LocalSearch::update(Route *U, Route *V)
         auto const idx = std::distance(solution_.routes.data(), route);
         lastUpdate_[idx] = numUpdates_;
 
-        for (auto *op : unaryOps_)   // some operators cache partial evaluations
-            op->update(route);       // and rely on this call to keep those
-        for (auto *op : binaryOps_)  // caches in sync.
+        // Keep cached partial evaluations in sync with the route.
+        for (auto *op : unaryOps_)
             op->update(route);
+        for (auto *op : binaryOps_.all())
+            op->update(route);
+
+        binaryOps_.updateFilter(*route);
     };
 
     if (U)
@@ -345,10 +349,7 @@ void LocalSearch::addOperator(UnaryOperator &op)
     unaryOps_.emplace_back(&op);
 }
 
-void LocalSearch::addOperator(BinaryOperator &op)
-{
-    binaryOps_.emplace_back(&op);
-}
+void LocalSearch::addOperator(BinaryOperator &op) { binaryOps_.add(op); }
 
 std::vector<UnaryOperator *> const &LocalSearch::unaryOperators() const
 {
@@ -357,7 +358,7 @@ std::vector<UnaryOperator *> const &LocalSearch::unaryOperators() const
 
 std::vector<BinaryOperator *> const &LocalSearch::binaryOperators() const
 {
-    return binaryOps_;
+    return binaryOps_.all();
 }
 
 void LocalSearch::setNeighbours(SearchSpace::Neighbours neighbours)
@@ -383,7 +384,7 @@ LocalSearch::Statistics LocalSearch::statistics() const
     };
 
     std::for_each(unaryOps_.begin(), unaryOps_.end(), count);
-    std::for_each(binaryOps_.begin(), binaryOps_.end(), count);
+    std::ranges::for_each(binaryOps_.all(), count);
 
     assert(numImproving <= numUpdates_);
     return {numMoves, numImproving, numUpdates_};
@@ -396,6 +397,7 @@ LocalSearch::LocalSearch(ProblemData const &data,
       solution_(data),
       searchSpace_(data, neighbours),
       perturbationManager_(perturbationManager),
+      binaryOps_(data),
       lastTest_(data.numClients() + data.numShipments()),
       lastUpdate_(data.numVehicles())
 {
