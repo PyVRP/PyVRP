@@ -7,8 +7,8 @@
 #include "Route.h"  // pyvrp::search::Route
 #include "SearchSpace.h"
 
+#include <array>
 #include <iosfwd>
-#include <utility>
 #include <vector>
 
 namespace pyvrp::search
@@ -39,7 +39,7 @@ class Solution
 
 public:
     using Clients = std::vector<Route::Node>;
-    using Shipments = std::vector<std::pair<Route::Node, Route::Node>>;
+    using Shipments = std::vector<std::array<Route::Node, 2>>;  // [P, D] pairs
 
     Clients clients;            // size numClients()
     Shipments shipments;        // size numShipments()
@@ -87,10 +87,10 @@ Route::Node *Solution::operator[](Activity const &activity)
         return &clients[activity.idx()];
 
     case Activity::ActivityType::PICKUP:
-        return &shipments[activity.idx()].first;
+        return &shipments[activity.idx()][0];
 
     case Activity::ActivityType::DELIVERY:
-        return &shipments[activity.idx()].second;
+        return &shipments[activity.idx()][1];
 
     default:
         return nullptr;

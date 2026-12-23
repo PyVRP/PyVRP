@@ -105,7 +105,7 @@ std::pair<Cost, bool> Relocate<N>::evaluate(Route::Node *U,
         auto const *uRoute = U->route();
         auto const *vRoute = V->route();
 
-        auto const idx = (U->isClient() ? 0 : data.numClients()) + U->idx();
+        auto const idx = data.activity2idx(U->activity());
         if (!hasCachedRemoveCost_[idx])
         {
             Cost removeCost = 0;
@@ -194,13 +194,8 @@ template <size_t N> bool Relocate<N>::supports(ProblemData const &data)
 template <size_t N> void Relocate<N>::update(Route const *route)
 {
     for (auto const *node : *route)
-    {
-        if (node->isClient())
-            hasCachedRemoveCost_[node->idx()] = false;
-
-        if (node->isPickup())
-            hasCachedRemoveCost_[data.numClients() + node->idx()] = false;
-    }
+        if (node->isClient() || node->isPickup())
+            hasCachedRemoveCost_[data.activity2idx(node->activity())] = false;
 }
 
 template <size_t N>
