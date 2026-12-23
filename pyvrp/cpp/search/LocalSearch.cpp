@@ -72,9 +72,7 @@ void LocalSearch::search(CostEvaluator const &costEvaluator)
             if (!searchSpace_.isPromising(uActivity))
                 continue;
 
-            // lastTest_ is ordered - #clients (lower indices) and #pickups
-            // (upper indices).
-            auto const idx = (U->isClient() ? 0 : data.numClients()) + U->idx();
+            auto const idx = data.activity2idx(uActivity);
             auto const lastTest = lastTest_[idx];
             lastTest_[idx] = numUpdates_;
 

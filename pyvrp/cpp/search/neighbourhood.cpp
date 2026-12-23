@@ -244,23 +244,6 @@ pyvrp::search::computeNeighbours(ProblemData const &data,
     auto const maxNeighbours = std::max(numNodes, numExcluded) - numExcluded;
     auto const numNeighbours = std::min(params.numNeighbours, maxNeighbours);
 
-    auto const idx2activity = [&](size_t idx)
-    {
-        if (idx < data.numClients())
-            return Activity(Activity::ActivityType::CLIENT, idx);
-        else if (idx < data.numClients() + data.numShipments())
-        {
-            idx -= data.numClients();
-            return Activity(Activity::ActivityType::PICKUP, idx);
-        }
-        else
-        {
-            idx -= data.numClients();
-            idx -= data.numShipments();
-            return Activity(Activity::ActivityType::DELIVERY, idx);
-        }
-    };
-
     // Neighbourhood, as a vector of (prox, idx) pairs sorted by prox, for each
     // client and pickup.
     auto const proximity = byProximity(data, params, numNeighbours);
@@ -272,11 +255,11 @@ pyvrp::search::computeNeighbours(ProblemData const &data,
 
     for (size_t idx = 0; idx != proximity.size(); ++idx)
     {
-        auto &neighbourhood = neighbours[idx2activity(idx)];
+        auto &neighbourhood = neighbours[data.idx2activity(idx)];
         neighbourhood.reserve(proximity[idx].size());
 
         for (auto const &[_, target] : proximity[idx])
-            neighbourhood.push_back(idx2activity(target));
+            neighbourhood.push_back(data.idx2activity(target));
     }
 
     return neighbours;
