@@ -100,12 +100,6 @@ using UnaryOperator = LocalSearchOperator<Route::Node *>;
 // the cost of the move, if possible.
 struct MoveDescriptor
 {
-    enum class Source
-    {
-        PLANNED,
-        UNPLANNED,
-    };
-
     // Exchange N consecutive visits starting at U with M starting at V.
     // When M is zero, insert the block at U after V.
     struct Exchange
@@ -124,24 +118,20 @@ struct MoveDescriptor
 
     using Bound = std::variant<std::monostate, Exchange, Tails, Reload>;
 
-    Source source;
+    enum
+    {
+        PLANNED,
+        UNPLANNED,
+    } source;
     Bound bound = {};
 };
 
 class BinaryOperator : public LocalSearchOperator<Route::Node *, Route::Node *>
 {
-    MoveDescriptor const description_;
-
-protected:
-    using Source = MoveDescriptor::Source;
-
-    BinaryOperator(ProblemData const &data, MoveDescriptor description)
-        : LocalSearchOperator(data), description_(description)
-    {
-    }
-
 public:
-    MoveDescriptor const &description() const { return description_; }
+    using LocalSearchOperator::LocalSearchOperator;
+
+    virtual MoveDescriptor description() const = 0;
 };
 }  // namespace pyvrp::search
 

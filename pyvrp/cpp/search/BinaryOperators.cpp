@@ -232,8 +232,8 @@ void BinaryOperators::initFilter(Solution const &solution,
     masks_ = {};
     for (size_t idx = 0; idx != operators_.size(); ++idx)
     {
-        auto const &[source, bound] = operators_[idx]->description();
-        if (source == Move::Source::UNPLANNED)
+        auto const [source, bound] = operators_[idx]->description();
+        if (source == Move::UNPLANNED)
             masks_.unplanned.set(idx);
         else if (auto const *exchange = std::get_if<Move::Exchange>(&bound))
         {

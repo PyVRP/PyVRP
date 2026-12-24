@@ -50,6 +50,11 @@ public:
 
     std::string name() const override;
 
+    MoveDescriptor description() const override
+    {
+        return {MoveDescriptor::PLANNED};
+    }
+
     static bool supports(ProblemData const &data);
 
     void update(Route const *route) override;

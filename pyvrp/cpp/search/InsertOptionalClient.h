@@ -12,6 +12,8 @@ namespace pyvrp::search
  */
 class InsertOptionalClient : public BinaryOperator
 {
+    using BinaryOperator::BinaryOperator;
+
     Solution const *solution_ = nullptr;
 
 public:
@@ -25,9 +27,12 @@ public:
 
     std::string name() const override;
 
-    static bool supports(ProblemData const &data);
+    MoveDescriptor description() const override
+    {
+        return {MoveDescriptor::UNPLANNED};
+    }
 
-    InsertOptionalClient(ProblemData const &data);
+    static bool supports(ProblemData const &data);
 };
 }  // namespace pyvrp::search
 

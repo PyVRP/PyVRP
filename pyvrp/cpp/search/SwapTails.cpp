@@ -133,8 +133,3 @@ bool SwapTails::supports(ProblemData const &data)
     // for pure shipments since it likely breaks pickup-and-delivery pairs.
     return data.numVehicles() > 1 && data.numClients() > 0;
 }
-
-SwapTails::SwapTails(ProblemData const &data)
-    : BinaryOperator(data, {Source::PLANNED, MoveDescriptor::Tails{}})
-{
-}

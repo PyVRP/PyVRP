@@ -17,6 +17,8 @@ namespace pyvrp::search
  */
 template <size_t N, size_t M> class Swap : public BinaryOperator
 {
+    using BinaryOperator::BinaryOperator;
+
     static_assert(N >= M && M > 0, "N < M or M == 0 does not make sense");
 
     // Tests if the segment starting at node of given length contains the depot.
@@ -41,9 +43,12 @@ public:
 
     std::string name() const override;
 
-    static bool supports(ProblemData const &data);
+    MoveDescriptor description() const override
+    {
+        return {MoveDescriptor::PLANNED, MoveDescriptor::Exchange{N, M}};
+    }
 
-    Swap(ProblemData const &data);
+    static bool supports(ProblemData const &data);
 };
 
 template <size_t N, size_t M>
@@ -193,12 +198,6 @@ template <size_t N, size_t M> bool Swap<N, M>::supports(ProblemData const &data)
             return false;              // if the instance has only shipments
 
     return true;
-}
-
-template <size_t N, size_t M>
-Swap<N, M>::Swap(ProblemData const &data)
-    : BinaryOperator(data, {Source::PLANNED, MoveDescriptor::Exchange{N, M}})
-{
 }
 }  // namespace pyvrp::search
 
