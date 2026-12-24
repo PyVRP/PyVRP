@@ -83,9 +83,6 @@ public:
               CostEvaluator const &costEvaluator);
     void update(Route const &route);
 
-    // Whether any operator can act on U, regardless of its neighbour.
-    [[nodiscard]] bool canApply(Route::Node const *uNode) const;
-
     // Returns candidates in search order. vNode must be planned. The result
     // is valid until the next call.
     Operators candidates(Route::Node const *uNode, Route::Node const *vNode);

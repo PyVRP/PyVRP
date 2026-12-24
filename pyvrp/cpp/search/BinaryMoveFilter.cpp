@@ -298,11 +298,6 @@ void BinaryMoveFilter::update(Route const &route)
         = cost - (route.distanceCost() + base + route.fixedVehicleCost());
 }
 
-bool BinaryMoveFilter::canApply(Route::Node const *uNode) const
-{
-    return uNode->route() || !routes_ || masks_.unplanned.any();
-}
-
 BinaryMoveFilter::Operators
 BinaryMoveFilter::candidates(Route::Node const *uNode, Route::Node const *vNode)
 {
