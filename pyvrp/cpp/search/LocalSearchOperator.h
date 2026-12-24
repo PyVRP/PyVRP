@@ -114,7 +114,7 @@ struct MoveDescriptor
 
 class BinaryOperator : public LocalSearchOperator<Route::Node *, Route::Node *>
 {
-    MoveDescriptor const description_{};
+    MoveDescriptor const description_;
 
 protected:
     BinaryOperator(ProblemData const &data, MoveDescriptor description)
