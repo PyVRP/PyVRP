@@ -43,6 +43,8 @@ public:
 
     std::string name() const override;
 
+    MoveDescriptor description() const override { return Exchange{N, M}; }
+
     static bool supports(ProblemData const &data);
 };
 

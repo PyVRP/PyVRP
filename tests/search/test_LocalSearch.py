@@ -23,12 +23,15 @@ from pyvrp.search import (
     PerturbationManager,
     PerturbationParams,
     Relocate1,
+    Relocate2,
     RelocatePickup,
+    RelocateShipment,
     RelocateWithDepot,
     RemoveAdjacentDepot,
     RemoveOptionalClient,
     ReplaceGroup,
     Swap11,
+    Swap22,
     compute_neighbours,
 )
 from pyvrp.search._search import LocalSearch as cpp_LocalSearch
@@ -796,3 +799,69 @@ def test_shipment_improves_over_random(small_shipments):
     improved_cost = cost_eval.penalised_cost(improved)
     rnd_cost = cost_eval.penalised_cost(rnd_sol)
     assert_(improved_cost < rnd_cost)
+
+
+def test_reversal_after_lowering_time_warp_penalty(ok_small):
+    """
+    Tests that the same search finds a shorter route once time warp is free.
+    """
+    # Visiting C0 before C1 saves 56 distance units but incurs 2,087 units
+    # of time warp.
+    data = ok_small.replace(clients=[ok_small.client(0), ok_small.client(2)])
+    neighbours = compute_neighbours(data)
+    ls = cpp_LocalSearch(data, neighbours, PerturbationManager(data))
+    ls.add_operator(Relocate1(data))
+    ls.add_operator(Swap11(data))
+
+    sol = Solution(data, [[1, 0]])
+    assert_equal(ls(sol, CostEvaluator([0], 1, 0), exhaustive=True), sol)
+    improved = ls(sol, CostEvaluator([0], 0, 0), exhaustive=True)
+    assert_equal(improved, Solution(data, [[0, 1]]))
+
+
+@pytest.mark.parametrize(
+    ("operators", "first", "second"),
+    [
+        ([Swap22, Swap11], [0, 1], [3, 2]),
+        ([Swap11, Swap22], [0, 2], [3, 1]),
+    ],
+)
+def test_first_improving_swap(ok_small_two_profiles, operators, first, second):
+    """
+    Tests that local search applies the first improving swap, even when
+    the other swap saves more.
+    """
+    data = ok_small_two_profiles
+    neighbours = {Activity(f"C{idx}"): [] for idx in range(data.num_clients)}
+    neighbours[Activity("C0")] = [Activity("C3")]
+    ls = cpp_LocalSearch(data, neighbours, PerturbationManager(data))
+    for op in operators:
+        ls.add_operator(op(data))
+
+    # Swap22 adds 30 on the depot arcs, but saves 1,164 by moving the
+    # longer of the two internal arcs to the cheaper vehicle.
+    sol = Solution(data, [Route(data, [3, 2], 0), Route(data, [0, 1], 1)])
+    improved = ls(sol, CostEvaluator([0], 0, 0), exhaustive=True)
+    expected = Solution(data, [Route(data, first, 0), Route(data, second, 1)])
+    assert_equal(improved, expected)
+
+
+def test_relocate_shipment_with_separated_pickup_and_delivery(small_shipments):
+    """
+    Tests that a shipment can move even when its pickup and delivery are
+    too far apart to move together with Relocate2.
+    """
+    data = small_shipments.replace(shipments=small_shipments.shipments()[:3])
+    neighbours = {Activity(f"L{idx}"): [] for idx in range(data.num_shipments)}
+    neighbours[Activity("L0")] = [Activity("U1")]
+    ls = cpp_LocalSearch(data, neighbours, PerturbationManager(data))
+    ls.add_operator(Relocate2(data))
+    ls.add_operator(RelocateShipment(data))
+
+    first = Route(data, [Activity("L1"), Activity("U1")], 0)
+    second = Route(data, map(Activity, ["L0", "L2", "U2", "U0"]), 0)
+    sol = Solution(data, [first, second])
+    improved = ls(sol, CostEvaluator([0], 0, 0), exhaustive=True)
+    routes = improved.routes()
+    assert_equal(str(routes[0]), "L1 U1 L0 U0")
+    assert_equal(str(routes[1]), "L2 U2")
