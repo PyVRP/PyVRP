@@ -197,7 +197,7 @@ template <size_t N, size_t M> bool Swap<N, M>::supports(ProblemData const &data)
 
 template <size_t N, size_t M>
 Swap<N, M>::Swap(ProblemData const &data)
-    : BinaryOperator(data, {MoveDescriptor::Type::EXCHANGE, N, M})
+    : BinaryOperator(data, {Source::PLANNED, MoveDescriptor::Exchange{N, M}})
 {
 }
 }  // namespace pyvrp::search

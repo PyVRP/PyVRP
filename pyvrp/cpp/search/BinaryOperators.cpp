@@ -7,6 +7,7 @@
 #include <limits>
 #include <map>
 #include <tuple>
+#include <variant>
 
 using pyvrp::Cost;
 using pyvrp::Matrix;
@@ -74,24 +75,52 @@ bool sameRouteEnd(ProblemData const &data,
 }
 }  // namespace
 
-void BinaryOperators::initMasks()
+bool BinaryOperators::initMasks()
 {
-    using Type = MoveDescriptor::Type;
+    using Source = MoveDescriptor::Source;
+
+    if (operators_.size() < 2 || operators_.size() > MAX_OPERATORS)
+        return false;
 
     exchanges_ = {};
     tails_.reset();
+    reloads_.reset();
     other_.reset();
+    unplannedClients_.reset();
+    unplannedPickups_.reset();
 
     for (size_t idx = 0; idx != operators_.size(); ++idx)
     {
-        auto const [type, numU, numV] = operators_[idx]->description();
-        if (type == Type::EXCHANGE && numU && numU >= numV)
+        auto const &[source, bound] = operators_[idx]->description();
+        if (source == Source::ANY || source == Source::UNPLANNED_CLIENT)
+            unplannedClients_.set(idx);
+        if (source == Source::ANY || source == Source::UNPLANNED_PICKUP)
+            unplannedPickups_.set(idx);
+
+        if (source != Source::ANY && source != Source::PLANNED)
+            continue;
+
+        if (auto const *exchange
+            = std::get_if<MoveDescriptor::Exchange>(&bound))
+        {
+            auto const [numU, numV] = *exchange;
+            if (!numU || numV > numU || numU > MAX_EXCHANGE_SIZE)
+                return false;
+
+            maxExchangeSize_ = std::max(maxExchangeSize_, numU);
             exchanges_[numU][numV].set(idx);
-        else if (type == Type::TAILS)
+        }
+        else if (std::holds_alternative<MoveDescriptor::Tails>(bound))
             tails_.set(idx);
         else
+        {
             other_.set(idx);
+            if (std::holds_alternative<MoveDescriptor::Reload>(bound))
+                reloads_.set(idx);
+        }
     }
+
+    return true;
 }
 
 void BinaryOperators::initTables()
@@ -230,6 +259,36 @@ Cost BinaryOperators::maxSavings(Route const &route) const
     return cost - (route.distanceCost() + base + route.fixedVehicleCost());
 }
 
+bool BinaryOperators::canReload(Route const &route,
+                                Matrix<Cost> const &costs,
+                                size_t uIdx,
+                                Arc const *vArcs,
+                                Cost savings) const
+{
+    if (route.empty() || route.numTrips() == route.maxTrips())
+        return false;
+
+    // Try each reload depot both before and after U.
+    auto const from = vArcs[0].first;
+    auto const to = vArcs[1].first;
+    auto const &vehType = data.vehicleType(route.vehicleType());
+    for (auto const depot : vehType.reloadDepots)
+    {
+        auto const idx
+            = data.activity2idx({Activity::ActivityType::DEPOT, depot});
+        if (costs(from, idx) + costs(idx, uIdx) + costs(uIdx, to) < savings
+            || costs(from, uIdx) + costs(uIdx, idx) + costs(idx, to) < savings)
+            return true;
+    }
+
+    return false;
+}
+
+BinaryOperators::Mask BinaryOperators::unplanned(Route::Node const *uNode) const
+{
+    return uNode->isClient() ? unplannedClients_ : unplannedPickups_;
+}
+
 BinaryOperators::Candidates BinaryOperators::select(Mask mask)
 {
     size_t count = 0;
@@ -290,9 +349,20 @@ BinaryOperators::Candidates BinaryOperators::filter(Route::Node const *uNode,
     if (maxV)
         swapInCost = swapArcCost<Cached>(uTable, vTable, uArcs - 1, vArcs - 1);
 
+    // Removing U saves both incident arcs but leaves a gap to close.
+    // If this empties the route, we might also save the fixed cost.
+    auto const numVisits = uRoute->numClients() + 2 * uRoute->numShipments();
+    if (Cached && reloads_.any() && numVisits > 1 && uNode->isClient())
+    {
+        auto const gap = uTable.costs(uPrev, uArcs[1].first);
+        auto const budget
+            = savings + vOutCost + uInCost + uArcs[0].second - gap;
+        if (!canReload(*vRoute, vTable.costs, uArcs[0].first, vArcs, budget))
+            mask &= ~reloads_;
+    }
+
     // Extending either block transfers one more internal arc. Accumulate
     // the change in price as we go.
-    auto const numVisits = uRoute->numClients() + 2 * uRoute->numShipments();
     Cost uDelta = 0;
     for (size_t numU = 1; numU <= std::min(maxU, maxExchangeSize_); ++numU)
     {
@@ -351,10 +421,7 @@ std::vector<BinaryOperator *>::const_iterator BinaryOperators::end() const
 void BinaryOperators::add(BinaryOperator &op)
 {
     operators_.push_back(&op);
-    routes_ = nullptr;  // recheck the operator limit in initFilter()
-
-    auto const &move = op.description();
-    maxExchangeSize_ = std::max({maxExchangeSize_, move.numU, move.numV});
+    routes_ = nullptr;  // rebuild the masks in initFilter()
 }
 
 std::vector<BinaryOperator *> const &BinaryOperators::all() const
@@ -371,11 +438,9 @@ void BinaryOperators::shuffle(RandomNumberGenerator &rng)
 void BinaryOperators::initFilter(Solution const &solution,
                                  CostEvaluator const &costEvaluator)
 {
-    if (operators_.size() < 2 || operators_.size() > MAX_OPERATORS
-        || maxExchangeSize_ > MAX_EXCHANGE_SIZE)
+    if (!initMasks())
         return;
 
-    initMasks();
     candidates_.resize(operators_.size());
 
     if (!data.numClients())
@@ -439,6 +504,11 @@ void BinaryOperators::updateFilter(Route const &route)
     info.arcs.back() = {from, 0};  // the end depot has no outgoing arc
 }
 
+bool BinaryOperators::canApply(Route::Node const *uNode) const
+{
+    return uNode->route() || !routes_ || unplanned(uNode).any();
+}
+
 BinaryOperators::Candidates
 BinaryOperators::candidates(Route::Node const *uNode, Route::Node const *vNode)
 {
@@ -451,13 +521,13 @@ BinaryOperators::candidates(Route::Node const *uNode, Route::Node const *vNode)
     auto const *uRoute = uNode->route();
     auto const *vRoute = vNode->route();
     if (!uRoute)
-        return select(other_);
+        return select(unplanned(uNode));
 
     // A block cannot move between trips of the same route. Immediately
     // after its predecessor, a relocation does nothing and a swap has no gap.
     if (uRoute == vRoute
         && (uNode->pos() == vNode->pos() + 1 || uNode->trip() != vNode->trip()))
-        return select(other_);
+        return select(other_ & ~reloads_);
 
     if (data.numShipments() > 0)
     {

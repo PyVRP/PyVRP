@@ -9,6 +9,7 @@
 
 #include <string>
 #include <utility>
+#include <variant>
 
 namespace pyvrp::search
 {
@@ -95,21 +96,38 @@ public:
 
 using UnaryOperator = LocalSearchOperator<Route::Node *>;
 
-// Describes the moves a binary operator can make. For a block exchange,
-// numU and numV count consecutive visits starting at U and V. When numV
-// is zero, the block at U is inserted after V.
+// Describes which activities an operator accepts as U and how to bound
+// the cost of the move, if possible.
 struct MoveDescriptor
 {
-    enum class Type
+    enum class Source
     {
-        OTHER,
-        EXCHANGE,
-        TAILS,  // exchange the tails after U and V
+        ANY,
+        PLANNED,
+        UNPLANNED_CLIENT,
+        UNPLANNED_PICKUP,
     };
 
-    Type type = Type::OTHER;
-    size_t numU = 0;
-    size_t numV = 0;
+    // Exchange consecutive visits starting at U and V. When numV is zero,
+    // the block at U is inserted after V.
+    struct Exchange
+    {
+        size_t numU;
+        size_t numV;
+    };
+
+    struct Tails
+    {
+    };  // exchange the tails after U and V
+
+    struct Reload
+    {
+    };  // insert U and a reload depot after V, in either order
+
+    using Bound = std::variant<std::monostate, Exchange, Tails, Reload>;
+
+    Source source = Source::ANY;
+    Bound bound = {};
 };
 
 class BinaryOperator : public LocalSearchOperator<Route::Node *, Route::Node *>
@@ -117,6 +135,8 @@ class BinaryOperator : public LocalSearchOperator<Route::Node *, Route::Node *>
     MoveDescriptor const description_;
 
 protected:
+    using Source = MoveDescriptor::Source;
+
     BinaryOperator(ProblemData const &data, MoveDescriptor description)
         : LocalSearchOperator(data), description_(description)
     {

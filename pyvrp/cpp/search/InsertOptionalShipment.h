@@ -15,8 +15,6 @@ namespace pyvrp::search
  */
 class InsertOptionalShipment : public BinaryOperator
 {
-    using BinaryOperator::BinaryOperator;
-
     struct Move
     {
         size_t pos = 0;
@@ -34,6 +32,8 @@ public:
     std::string name() const override;
 
     static bool supports(ProblemData const &data);
+
+    InsertOptionalShipment(ProblemData const &data);
 };
 }  // namespace pyvrp::search
 

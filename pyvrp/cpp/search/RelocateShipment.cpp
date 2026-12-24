@@ -136,7 +136,7 @@ void RelocateShipment::update(Route const *route)
 }
 
 RelocateShipment::RelocateShipment(ProblemData const &data)
-    : BinaryOperator(data),
+    : BinaryOperator(data, {Source::PLANNED}),
       hasCachedRemoveCost_(data.numShipments()),
       removeCost_(data.numShipments())
 {

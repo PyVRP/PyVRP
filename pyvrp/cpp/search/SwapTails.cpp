@@ -135,6 +135,6 @@ bool SwapTails::supports(ProblemData const &data)
 }
 
 SwapTails::SwapTails(ProblemData const &data)
-    : BinaryOperator(data, {MoveDescriptor::Type::TAILS})
+    : BinaryOperator(data, {Source::PLANNED, MoveDescriptor::Tails{}})
 {
 }

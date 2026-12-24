@@ -165,7 +165,7 @@ void RelocateAlternative::update(Route const *route)
 }
 
 RelocateAlternative::RelocateAlternative(ProblemData const &data)
-    : BinaryOperator(data),
+    : BinaryOperator(data, {Source::PLANNED}),
       hasCachedRemoveCost_(data.numClients()),
       removeCost_(data.numClients())
 {

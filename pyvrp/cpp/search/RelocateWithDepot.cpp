@@ -213,7 +213,7 @@ void RelocateWithDepot::update(Route const *route)
 }
 
 RelocateWithDepot::RelocateWithDepot(ProblemData const &data)
-    : BinaryOperator(data),
+    : BinaryOperator(data, {Source::PLANNED, MoveDescriptor::Reload{}}),
       hasCachedRemoveCost_(data.numClients()),
       removeCost_(data.numClients())
 {

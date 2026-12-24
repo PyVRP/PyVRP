@@ -54,7 +54,10 @@ class BinaryOperators
     // Indexed by block lengths. Bit positions follow the search order.
     std::array<std::array<Mask, NUM_LENGTHS>, NUM_LENGTHS> exchanges_{};
     Mask tails_;
+    Mask reloads_;
     Mask other_;
+    Mask unplannedClients_;
+    Mask unplannedPickups_;
 
     std::vector<Shipment::Step> visits_;  // only for pricing on demand
     std::vector<Table> tables_;
@@ -64,13 +67,19 @@ class BinaryOperators
     Route const *routes_ = nullptr;
     std::vector<RouteData> routeData_;
 
-    void initMasks();
+    bool initMasks();
     void initTables();
     Cost arcCost(VehicleType const &vehType,
                  Shipment::Step const &first,
                  Shipment::Step const &second) const;
     Cost maxSavings(Route const &route) const;
+    bool canReload(Route const &route,
+                   Matrix<Cost> const &costs,
+                   size_t uIdx,
+                   Arc const *vArcs,
+                   Cost savings) const;
 
+    Mask unplanned(Route::Node const *uNode) const;
     Candidates select(Mask mask);
 
     template <bool Cached>
@@ -101,6 +110,9 @@ public:
     void initFilter(Solution const &solution,
                     CostEvaluator const &costEvaluator);
     void updateFilter(Route const &route);
+
+    // Whether any operator can act on U, regardless of its neighbour.
+    [[nodiscard]] bool canApply(Route::Node const *uNode) const;
 
     // Returns candidates in search order. vNode must be assigned. The result
     // is valid until the next call or change to the operator list.

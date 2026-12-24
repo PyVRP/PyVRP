@@ -200,7 +200,7 @@ template <size_t N> void Relocate<N>::update(Route const *route)
 
 template <size_t N>
 Relocate<N>::Relocate(ProblemData const &data)
-    : BinaryOperator(data, {MoveDescriptor::Type::EXCHANGE, N, 0}),
+    : BinaryOperator(data, {Source::PLANNED, MoveDescriptor::Exchange{N, 0}}),
       hasCachedRemoveCost_(data.numClients() + data.numShipments()),
       removeCost_(data.numClients() + data.numShipments())
 {

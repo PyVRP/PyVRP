@@ -12,8 +12,6 @@ namespace pyvrp::search
  */
 class ReplaceOptionalShipment : public BinaryOperator
 {
-    using BinaryOperator::BinaryOperator;
-
 public:
     std::pair<Cost, bool> evaluate(Route::Node *U,
                                    Route::Node *V,
@@ -24,6 +22,8 @@ public:
     std::string name() const override;
 
     static bool supports(ProblemData const &data);
+
+    ReplaceOptionalShipment(ProblemData const &data);
 };
 }  // namespace pyvrp::search
 

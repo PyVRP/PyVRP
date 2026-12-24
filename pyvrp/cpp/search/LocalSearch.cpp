@@ -78,6 +78,8 @@ void LocalSearch::search(CostEvaluator const &costEvaluator)
             lastTest_[idx] = numUpdates_;
 
             applyUnaryOps(U, costEvaluator);
+            if (!binaryOps_.canApply(U))
+                continue;
 
             for (auto const &vActivity : searchSpace_.neighboursOf(uActivity))
             {
