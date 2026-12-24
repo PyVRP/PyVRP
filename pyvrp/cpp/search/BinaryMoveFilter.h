@@ -57,7 +57,6 @@ class BinaryMoveFilter
         Mask tails;
         Mask reloads;
         Mask unbounded;
-        Mask unplanned;
     };
 
     ProblemData const &data;

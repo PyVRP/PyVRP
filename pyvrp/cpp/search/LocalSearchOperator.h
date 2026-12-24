@@ -101,37 +101,27 @@ class BinaryOperator : public LocalSearchOperator<Route::Node *, Route::Node *>
 public:
     using LocalSearchOperator::LocalSearchOperator;
 
-    // Describes which activities an operator accepts as U and how to bound
-    // the cost of the move, if possible.
-    struct MoveDescriptor
+    // Exchange N consecutive visits starting at U with M starting at V.
+    // When M is zero, insert the block at U after V.
+    struct Exchange
     {
-        // Exchange N consecutive visits starting at U with M starting at V.
-        // When M is zero, insert the block at U after V.
-        struct Exchange
-        {
-            size_t N;
-            size_t M;
-        };
-
-        struct Tails
-        {
-        };  // exchange the tails after U and V
-
-        struct Reload
-        {
-        };  // insert U and a reload depot after V, in either order
-
-        using Bound = std::variant<std::monostate, Exchange, Tails, Reload>;
-
-        enum
-        {
-            PLANNED,
-            UNPLANNED,
-        } source;
-        Bound bound = {};
+        size_t N;
+        size_t M;
     };
 
-    virtual MoveDescriptor description() const = 0;
+    struct Tails
+    {
+    };  // exchange the tails after U and V
+
+    struct Reload
+    {
+    };  // insert U and a reload depot after V, in either order
+
+    using MoveDescriptor
+        = std::variant<std::monostate, Exchange, Tails, Reload>;
+
+    // A bound requires a planned U. By default, always try the operator.
+    virtual MoveDescriptor description() const { return {}; }
 };
 }  // namespace pyvrp::search
 

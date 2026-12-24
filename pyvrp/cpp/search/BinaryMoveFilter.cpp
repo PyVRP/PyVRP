@@ -199,8 +199,6 @@ void BinaryMoveFilter::init(Operators operators,
                             Solution const &solution,
                             CostEvaluator const &costEvaluator)
 {
-    using Move = BinaryOperator::MoveDescriptor;
-
     operators_ = operators;
     routes_ = nullptr;
     if (operators_.size() < 2 || operators_.size() > MAX_OPERATORS)
@@ -209,10 +207,8 @@ void BinaryMoveFilter::init(Operators operators,
     masks_ = {};
     for (size_t idx = 0; idx != operators_.size(); ++idx)
     {
-        auto const [source, bound] = operators_[idx]->description();
-        if (source == Move::UNPLANNED)
-            masks_.unplanned.set(idx);
-        else if (auto const *exchange = std::get_if<Move::Exchange>(&bound))
+        auto const move = operators_[idx]->description();
+        if (auto const *exchange = std::get_if<BinaryOperator::Exchange>(&move))
         {
             auto const [N, M] = *exchange;
             if (!N || M > N || N > MAX_EXCHANGE_SIZE)
@@ -221,9 +217,9 @@ void BinaryMoveFilter::init(Operators operators,
             masks_.maxSize = std::max(masks_.maxSize, N);
             masks_.exchanges[N][M].set(idx);
         }
-        else if (std::holds_alternative<Move::Tails>(bound))
+        else if (std::holds_alternative<BinaryOperator::Tails>(move))
             masks_.tails.set(idx);
-        else if (std::holds_alternative<Move::Reload>(bound))
+        else if (std::holds_alternative<BinaryOperator::Reload>(move))
             masks_.reloads.set(idx);
         else
             masks_.unbounded.set(idx);
@@ -310,7 +306,7 @@ BinaryMoveFilter::candidates(Route::Node const *uNode, Route::Node const *vNode)
     auto const *uRoute = uNode->route();
     auto const *vRoute = vNode->route();
     if (!uRoute)
-        return select(masks_.unplanned);
+        return select(masks_.unbounded);
 
     // A block cannot move between trips of the same route. Immediately
     // after its predecessor, a relocation does nothing and a swap has no gap.

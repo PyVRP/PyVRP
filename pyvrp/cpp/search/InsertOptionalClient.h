@@ -27,11 +27,6 @@ public:
 
     std::string name() const override;
 
-    MoveDescriptor description() const override
-    {
-        return {MoveDescriptor::UNPLANNED};
-    }
-
     static bool supports(ProblemData const &data);
 };
 }  // namespace pyvrp::search
