@@ -328,10 +328,9 @@ void LocalSearch::update(Route *U, Route *V)
         auto const idx = std::distance(solution_.routes.data(), route);
         lastUpdate_[idx] = numUpdates_;
 
-        // Keep cached partial evaluations in sync with the route.
-        for (auto *op : unaryOps_)
-            op->update(route);
-        for (auto *op : binaryOps_)
+        for (auto *op : unaryOps_)   // some operators cache partial evaluations
+            op->update(route);       // and rely on this call to keep those
+        for (auto *op : binaryOps_)  // caches in sync.
             op->update(route);
 
         binaryOps_.updateFilter(*route);
