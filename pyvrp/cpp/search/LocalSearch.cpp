@@ -32,7 +32,7 @@ pyvrp::Solution LocalSearch::operator()(pyvrp::Solution const &solution,
     for (auto *op : unaryOps_)
         op->init(solution_);
 
-    for (auto *op : binaryOps_.all())
+    for (auto *op : binaryOps_)
         op->init(solution_);
 
     if (exhaustive)
@@ -55,7 +55,7 @@ pyvrp::Solution LocalSearch::operator()(pyvrp::Solution const &solution,
 
 void LocalSearch::search(CostEvaluator const &costEvaluator)
 {
-    if (unaryOps_.empty() && binaryOps_.all().empty())
+    if (unaryOps_.empty() && binaryOps_.empty())
         return;
 
     searchCompleted_ = false;
@@ -331,7 +331,7 @@ void LocalSearch::update(Route *U, Route *V)
         // Keep cached partial evaluations in sync with the route.
         for (auto *op : unaryOps_)
             op->update(route);
-        for (auto *op : binaryOps_.all())
+        for (auto *op : binaryOps_)
             op->update(route);
 
         binaryOps_.updateFilter(*route);
@@ -384,7 +384,7 @@ LocalSearch::Statistics LocalSearch::statistics() const
     };
 
     std::for_each(unaryOps_.begin(), unaryOps_.end(), count);
-    std::ranges::for_each(binaryOps_.all(), count);
+    std::for_each(binaryOps_.begin(), binaryOps_.end(), count);
 
     assert(numImproving <= numUpdates_);
     return {numMoves, numImproving, numUpdates_};

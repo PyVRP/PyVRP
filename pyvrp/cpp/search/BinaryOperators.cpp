@@ -336,6 +336,18 @@ BinaryOperators::Candidates BinaryOperators::filter(Route::Node const *uNode,
 
 BinaryOperators::BinaryOperators(ProblemData const &data) : data(data) {}
 
+bool BinaryOperators::empty() const { return operators_.empty(); }
+
+std::vector<BinaryOperator *>::const_iterator BinaryOperators::begin() const
+{
+    return operators_.begin();
+}
+
+std::vector<BinaryOperator *>::const_iterator BinaryOperators::end() const
+{
+    return operators_.end();
+}
+
 void BinaryOperators::add(BinaryOperator &op)
 {
     operators_.push_back(&op);

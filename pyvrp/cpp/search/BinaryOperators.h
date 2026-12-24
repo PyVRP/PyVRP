@@ -88,6 +88,10 @@ class BinaryOperators
 public:
     explicit BinaryOperators(ProblemData const &data);
 
+    [[nodiscard]] bool empty() const;
+    [[nodiscard]] std::vector<BinaryOperator *>::const_iterator begin() const;
+    [[nodiscard]] std::vector<BinaryOperator *>::const_iterator end() const;
+
     // The caller retains ownership of the operators.
     void add(BinaryOperator &op);
     std::vector<BinaryOperator *> const &all() const;
