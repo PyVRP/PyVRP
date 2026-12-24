@@ -1,4 +1,4 @@
-#include "BinaryOperators.h"
+#include "BinaryMoveFilter.h"
 #include "Matrix.h"
 #include "constants.h"
 
@@ -9,19 +9,9 @@
 #include <ranges>
 #include <variant>
 
-using pyvrp::Cost;
-using pyvrp::Duration;
-using pyvrp::ProblemData;
-using pyvrp::search::BinaryOperator;
-using pyvrp::search::BinaryOperators;
-using pyvrp::search::Route;
+using pyvrp::search::BinaryMoveFilter;
 
-namespace
-{
-auto const MAX_DURATION = std::numeric_limits<Duration>::max() / Duration(2);
-}  // namespace
-
-template <bool distanceOnly> struct BinaryOperators::Costs
+template <bool distanceOnly> struct BinaryMoveFilter::Costs
 {
     ProblemData const &data;
     Route const &route;
@@ -63,9 +53,9 @@ template <bool distanceOnly> struct BinaryOperators::Costs
 };
 
 // Borrow the two blocks of route data for the duration of a single check.
-template <bool distanceOnly> struct BinaryOperators::NodePair
+template <bool distanceOnly> struct BinaryMoveFilter::NodePair
 {
-    BinaryOperators const &ops;
+    BinaryMoveFilter const &filter;
     Route::Node const *uNode;
     Route::Node const *vNode;
     RouteData const &uData;
@@ -74,11 +64,11 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
 
     Route const *uRoute = uNode->route();
     Route const *vRoute = vNode->route();
-    Cost timeWarpPenalty = distanceOnly || !ops.data.hasTimeWindows()
+    Cost timeWarpPenalty = distanceOnly || !filter.data.hasTimeWindows()
                                ? 0
-                               : ops.costEvaluator_->twPenalty(1);
-    Costs<distanceOnly> uCosts{ops.data, *uRoute, timeWarpPenalty};
-    Costs<distanceOnly> vCosts{ops.data, *vRoute, timeWarpPenalty};
+                               : filter.costEvaluator_->twPenalty(1);
+    Costs<distanceOnly> uCosts{filter.data, *uRoute, timeWarpPenalty};
+    Costs<distanceOnly> vCosts{filter.data, *vRoute, timeWarpPenalty};
 
     Arc const *uArcs = &uData.arcs[uNode->pos()];
     Arc const *vArcs = &vData.arcs[vNode->pos()];
@@ -93,7 +83,7 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
 
     Mask exchanges() const
     {
-        auto const maxSize = ops.masks_.maxSize;
+        auto const maxSize = filter.masks_.maxSize;
         if (!maxSize)
             return {};
 
@@ -102,16 +92,12 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
         // Operators already check for overlap. Here we only need the
         // route boundaries and the start depot as an insertion point.
         auto const maxU = uRoute->size() - uNode->pos() - 1;
-        size_t maxV = 0;
+        auto const maxV
+            = vNode->isStartDepot() ? 0 : vRoute->size() - vNode->pos() - 1;
 
         // Incoming arcs are shared across all block lengths.
         auto const insertCost = vCosts.delta(vArcs[0], uArcs[0].first);
-        Cost swapInCost = 0;
-        if (!vNode->isStartDepot())
-        {
-            maxV = vRoute->size() - vNode->pos() - 1;
-            swapInCost = swapArcCost(uArcs - 1, vArcs - 1);
-        }
+        auto const swapInCost = maxV ? swapArcCost(uArcs - 1, vArcs - 1) : 0;
 
         // Extending either block transfers one more internal arc. Accumulate
         // the change in price as we go.
@@ -127,7 +113,7 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
             auto const insert = vCosts.delta(uLast, vArcs[1].first);
             auto const deltaCost = insertCost + gap + insert + uDelta;
             if (numU == numUVisits || deltaCost < savings)
-                mask |= ops.masks_.exchanges[numU][0];
+                mask |= filter.masks_.exchanges[numU][0];
 
             Cost vDelta = 0;
             for (size_t numV = 1; numV <= std::min(maxV, numU); ++numV)
@@ -139,7 +125,7 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
                 // The last visits now travel on the opposite vehicles.
                 auto const swapOutCost = swapArcCost(&vLast, &uLast);
                 if (swapInCost + swapOutCost + (uDelta + vDelta) < savings)
-                    mask |= ops.masks_.exchanges[numU][numV];
+                    mask |= filter.masks_.exchanges[numU][numV];
             }
         }
 
@@ -148,7 +134,7 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
 
     Mask tails() const
     {
-        if (ops.masks_.tails.none() || uRoute == vRoute
+        if (filter.masks_.tails.none() || uRoute == vRoute
             || uNode->trip() + 1 != uRoute->numTrips()
             || vNode->trip() + 1 != vRoute->numTrips())
             return {};
@@ -158,7 +144,7 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
         if (reprice || uRoute->endDepot() != vRoute->endDepot()
             || (vNode->isStartDepot() && n(uNode)->isEndDepot())
             || swapArcCost(uArcs, vArcs) < savings)
-            return ops.masks_.tails;
+            return filter.masks_.tails;
 
         return {};
     }
@@ -166,7 +152,7 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
     Mask reloads() const
     {
         // Removing the only visit may also save the vehicle's fixed cost.
-        auto const mask = ops.masks_.reloads;
+        auto const mask = filter.masks_.reloads;
         if (mask.none() || numUVisits == 1)
             return mask;
 
@@ -179,10 +165,10 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
         auto const &to = vArcs[1].first;
         auto const gap = uCosts.delta(uArcs[-1], uArcs[1].first);
         auto const limit = savings + vOutCost + uOutCost - gap;
-        auto const &vehType = ops.data.vehicleType(vRoute->vehicleType());
+        auto const &vehType = filter.data.vehicleType(vRoute->vehicleType());
         for (auto const depot : vehType.reloadDepots)
         {
-            Visit const reload{ops.data.depot(depot).location};
+            Visit const reload{filter.data.depot(depot).location};
             auto const before = vCosts(from, reload) + vCosts(reload, uVisit);
             auto const after = vCosts(from, uVisit) + vCosts(uVisit, reload);
             if (before + vCosts(uVisit, to) < limit
@@ -195,11 +181,11 @@ template <bool distanceOnly> struct BinaryOperators::NodePair
 
     Mask candidates() const
     {
-        return ops.masks_.unbounded | exchanges() | tails() | reloads();
+        return filter.masks_.unbounded | exchanges() | tails() | reloads();
     }
 };
 
-BinaryOperators::Candidates BinaryOperators::select(Mask mask)
+BinaryMoveFilter::Operators BinaryMoveFilter::select(Mask mask)
 {
     // Take the lowest set bit first to preserve the search order.
     size_t count = 0;
@@ -209,23 +195,14 @@ BinaryOperators::Candidates BinaryOperators::select(Mask mask)
     return {candidates_.data(), count};
 }
 
-void BinaryOperators::add(BinaryOperator &op)
+void BinaryMoveFilter::init(Operators operators,
+                            Solution const &solution,
+                            CostEvaluator const &costEvaluator)
 {
-    operators_.push_back(&op);
-    routes_ = nullptr;  // rebuild the masks in initFilter()
-}
+    using Move = BinaryOperator::MoveDescriptor;
 
-void BinaryOperators::shuffle(RandomNumberGenerator &rng)
-{
-    rng.shuffle(operators_.begin(), operators_.end());
-    routes_ = nullptr;  // the masks follow the operator order
-}
-
-void BinaryOperators::initFilter(Solution const &solution,
-                                 CostEvaluator const &costEvaluator)
-{
-    using Move = MoveDescriptor;
-
+    operators_ = operators;
+    routes_ = nullptr;
     if (operators_.size() < 2 || operators_.size() > MAX_OPERATORS)
         return;
 
@@ -267,10 +244,10 @@ void BinaryOperators::initFilter(Solution const &solution,
 
     routes_ = solution.routes.data();
     for (auto const &route : solution.routes)
-        updateFilter(route);
+        update(route);
 }
 
-void BinaryOperators::updateFilter(Route const &route)
+void BinaryMoveFilter::update(Route const &route)
 {
     if (!routes_ || routeData_.empty())
         return;
@@ -321,13 +298,13 @@ void BinaryOperators::updateFilter(Route const &route)
         = cost - (route.distanceCost() + base + route.fixedVehicleCost());
 }
 
-bool BinaryOperators::canApply(Route::Node const *uNode) const
+bool BinaryMoveFilter::canApply(Route::Node const *uNode) const
 {
     return uNode->route() || !routes_ || masks_.unplanned.any();
 }
 
-BinaryOperators::Candidates
-BinaryOperators::candidates(Route::Node const *uNode, Route::Node const *vNode)
+BinaryMoveFilter::Operators
+BinaryMoveFilter::candidates(Route::Node const *uNode, Route::Node const *vNode)
 {
     assert(uNode->isClient() || uNode->isPickup());
     assert(vNode->route());

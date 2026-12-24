@@ -1,9 +1,8 @@
-#ifndef PYVRP_SEARCH_BINARYOPERATORS_H
-#define PYVRP_SEARCH_BINARYOPERATORS_H
+#ifndef PYVRP_SEARCH_BINARYMOVEFILTER_H
+#define PYVRP_SEARCH_BINARYMOVEFILTER_H
 
 #include "CostEvaluator.h"
 #include "LocalSearchOperator.h"
-#include "RandomNumberGenerator.h"
 
 #include <array>
 #include <bitset>
@@ -16,15 +15,16 @@
 namespace pyvrp::search
 {
 /**
- * Maintains the binary operators in search order. Before evaluating a pair
- * of nodes we can rule out some moves using only the arcs that change.
- * The remaining operators are evaluated in their usual order.
+ * Rules out binary moves using the arcs that change. The remaining
+ * operators are evaluated in their usual order.
  */
-class BinaryOperators
+class BinaryMoveFilter
 {
-    using Operators = std::vector<BinaryOperator *>;
-    using Candidates = std::span<BinaryOperator *const>;
+    using Operators = std::span<BinaryOperator *const>;
 
+    // Departure plus travel time must fit in a Duration.
+    static inline Duration const MAX_DURATION
+        = std::numeric_limits<Duration>::max() / Duration(2);
     static constexpr size_t MAX_OPERATORS = 32;
     static constexpr size_t MAX_EXCHANGE_SIZE = 3;
     static constexpr size_t NUM_LENGTHS = MAX_EXCHANGE_SIZE + 1;
@@ -63,7 +63,7 @@ class BinaryOperators
     ProblemData const &data;
 
     Operators operators_;
-    Operators candidates_;
+    std::vector<BinaryOperator *> candidates_;
 
     Masks masks_;
     std::optional<CostEvaluator> costEvaluator_;
@@ -72,32 +72,24 @@ class BinaryOperators
     Route const *routes_ = nullptr;
     std::vector<RouteData> routeData_;
 
-    Candidates select(Mask mask);
+    Operators select(Mask mask);
 
 public:
-    explicit BinaryOperators(ProblemData const &data) : data(data) {}
+    explicit BinaryMoveFilter(ProblemData const &data) : data(data) {}
 
-    [[nodiscard]] bool empty() const { return operators_.empty(); }
-    [[nodiscard]] auto begin() const { return operators_.begin(); }
-    [[nodiscard]] auto end() const { return operators_.end(); }
-    [[nodiscard]] Operators const &all() const { return operators_; }
-
-    // The caller retains ownership of the operators.
-    void add(BinaryOperator &op);
-    void shuffle(RandomNumberGenerator &rng);
-
-    // Initialise after perturbation, and refresh after every route change.
-    void initFilter(Solution const &solution,
-                    CostEvaluator const &costEvaluator);
-    void updateFilter(Route const &route);
+    // Borrow the operators in search order for the duration of this search.
+    void init(Operators operators,
+              Solution const &solution,
+              CostEvaluator const &costEvaluator);
+    void update(Route const &route);
 
     // Whether any operator can act on U, regardless of its neighbour.
     [[nodiscard]] bool canApply(Route::Node const *uNode) const;
 
     // Returns candidates in search order. vNode must be planned. The result
-    // is valid until the next call or change to the operator list.
-    Candidates candidates(Route::Node const *uNode, Route::Node const *vNode);
+    // is valid until the next call.
+    Operators candidates(Route::Node const *uNode, Route::Node const *vNode);
 };
 }  // namespace pyvrp::search
 
-#endif  // PYVRP_SEARCH_BINARYOPERATORS_H
+#endif  // PYVRP_SEARCH_BINARYMOVEFILTER_H

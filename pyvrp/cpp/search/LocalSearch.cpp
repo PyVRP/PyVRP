@@ -40,7 +40,7 @@ pyvrp::Solution LocalSearch::operator()(pyvrp::Solution const &solution,
     else
         perturbationManager_.perturb(solution_, searchSpace_, costEvaluator);
 
-    binaryOps_.initFilter(solution_, costEvaluator);
+    filter_.init(binaryOps_, solution_, costEvaluator);
     search(costEvaluator);
 
     [[maybe_unused]] auto const stats = statistics();
@@ -78,7 +78,7 @@ void LocalSearch::search(CostEvaluator const &costEvaluator)
             lastTest_[idx] = numUpdates_;
 
             applyUnaryOps(U, costEvaluator);
-            if (!binaryOps_.canApply(U))
+            if (!filter_.canApply(U))
                 continue;
 
             for (auto const &vActivity : searchSpace_.neighboursOf(uActivity))
@@ -142,7 +142,7 @@ void LocalSearch::shuffle(RandomNumberGenerator &rng)
     searchSpace_.shuffle(rng);
 
     rng.shuffle(unaryOps_.begin(), unaryOps_.end());
-    binaryOps_.shuffle(rng);
+    rng.shuffle(binaryOps_.begin(), binaryOps_.end());
 }
 
 bool LocalSearch::applyUnaryOps(Route::Node *U,
@@ -195,7 +195,7 @@ bool LocalSearch::applyBinaryOps(Route::Node *U,
                                  Route::Node *V,
                                  CostEvaluator const &costEvaluator)
 {
-    for (auto *op : binaryOps_.candidates(U, V))
+    for (auto *op : filter_.candidates(U, V))
     {
         auto const [deltaCost, shouldApply] = op->evaluate(U, V, costEvaluator);
         if (shouldApply)
@@ -335,7 +335,7 @@ void LocalSearch::update(Route *U, Route *V)
         for (auto *op : binaryOps_)  // caches in sync.
             op->update(route);
 
-        binaryOps_.updateFilter(*route);
+        filter_.update(*route);
     };
 
     if (U)
@@ -350,7 +350,10 @@ void LocalSearch::addOperator(UnaryOperator &op)
     unaryOps_.emplace_back(&op);
 }
 
-void LocalSearch::addOperator(BinaryOperator &op) { binaryOps_.add(op); }
+void LocalSearch::addOperator(BinaryOperator &op)
+{
+    binaryOps_.emplace_back(&op);
+}
 
 std::vector<UnaryOperator *> const &LocalSearch::unaryOperators() const
 {
@@ -359,7 +362,7 @@ std::vector<UnaryOperator *> const &LocalSearch::unaryOperators() const
 
 std::vector<BinaryOperator *> const &LocalSearch::binaryOperators() const
 {
-    return binaryOps_.all();
+    return binaryOps_;
 }
 
 void LocalSearch::setNeighbours(SearchSpace::Neighbours neighbours)
@@ -398,7 +401,7 @@ LocalSearch::LocalSearch(ProblemData const &data,
       solution_(data),
       searchSpace_(data, neighbours),
       perturbationManager_(perturbationManager),
-      binaryOps_(data),
+      filter_(data),
       lastTest_(data.numClients() + data.numShipments()),
       lastUpdate_(data.numVehicles())
 {

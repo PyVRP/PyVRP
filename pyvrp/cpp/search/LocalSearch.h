@@ -1,7 +1,7 @@
 #ifndef PYVRP_SEARCH_LOCALSEARCH_H
 #define PYVRP_SEARCH_LOCALSEARCH_H
 
-#include "BinaryOperators.h"
+#include "BinaryMoveFilter.h"
 #include "CostEvaluator.h"
 #include "LocalSearchOperator.h"
 #include "PerturbationManager.h"
@@ -33,7 +33,8 @@ class LocalSearch
     PerturbationManager &perturbationManager_;
 
     std::vector<UnaryOperator *> unaryOps_;
-    BinaryOperators binaryOps_;
+    std::vector<BinaryOperator *> binaryOps_;
+    BinaryMoveFilter filter_;
 
     std::vector<int> lastTest_;    // tracks last client and pickup evaluations
     std::vector<int> lastUpdate_;  // tracks when routes were last modified
