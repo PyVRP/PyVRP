@@ -94,6 +94,6 @@ bool ReplaceOptionalShipment::supports(ProblemData const &data)
 }
 
 ReplaceOptionalShipment::ReplaceOptionalShipment(ProblemData const &data)
-    : BinaryOperator(data, {Source::UNPLANNED_PICKUP})
+    : BinaryOperator(data, {Source::UNPLANNED})
 {
 }

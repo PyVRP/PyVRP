@@ -73,6 +73,6 @@ bool InsertOptionalClient::supports(ProblemData const &data)
 }
 
 InsertOptionalClient::InsertOptionalClient(ProblemData const &data)
-    : BinaryOperator(data, {Source::UNPLANNED_CLIENT})
+    : BinaryOperator(data, {Source::UNPLANNED})
 {
 }

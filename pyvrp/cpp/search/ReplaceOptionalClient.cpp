@@ -56,6 +56,6 @@ bool ReplaceOptionalClient::supports(ProblemData const &data)
 }
 
 ReplaceOptionalClient::ReplaceOptionalClient(ProblemData const &data)
-    : BinaryOperator(data, {Source::UNPLANNED_CLIENT})
+    : BinaryOperator(data, {Source::UNPLANNED})
 {
 }

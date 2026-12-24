@@ -102,18 +102,16 @@ struct MoveDescriptor
 {
     enum class Source
     {
-        ANY,
         PLANNED,
-        UNPLANNED_CLIENT,
-        UNPLANNED_PICKUP,
+        UNPLANNED,
     };
 
-    // Exchange consecutive visits starting at U and V. When numV is zero,
-    // the block at U is inserted after V.
+    // Exchange N consecutive visits starting at U with M starting at V.
+    // When M is zero, insert the block at U after V.
     struct Exchange
     {
-        size_t numU;
-        size_t numV;
+        size_t N;
+        size_t M;
     };
 
     struct Tails
@@ -126,7 +124,7 @@ struct MoveDescriptor
 
     using Bound = std::variant<std::monostate, Exchange, Tails, Reload>;
 
-    Source source = Source::ANY;
+    Source source;
     Bound bound = {};
 };
 
@@ -143,9 +141,6 @@ protected:
     }
 
 public:
-    using LocalSearchOperator::LocalSearchOperator;
-
-    // Operators opt in to filtering by describing their move at construction.
     MoveDescriptor const &description() const { return description_; }
 };
 }  // namespace pyvrp::search

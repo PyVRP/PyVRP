@@ -83,6 +83,6 @@ bool InsertOptionalShipment::supports(ProblemData const &data)
 }
 
 InsertOptionalShipment::InsertOptionalShipment(ProblemData const &data)
-    : BinaryOperator(data, {Source::UNPLANNED_PICKUP})
+    : BinaryOperator(data, {Source::UNPLANNED})
 {
 }
