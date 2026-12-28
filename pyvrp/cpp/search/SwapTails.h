@@ -30,7 +30,10 @@ public:
 
     std::string name() const override;
 
-    MoveDescriptor description() const override { return Tails{}; }
+    MoveDescriptor description() const override
+    {
+        return {MoveDescriptor::TAILS};
+    }
 
     static bool supports(ProblemData const &data);
 };

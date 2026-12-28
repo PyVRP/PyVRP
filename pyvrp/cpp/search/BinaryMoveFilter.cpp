@@ -7,7 +7,6 @@
 #include <cassert>
 #include <limits>
 #include <ranges>
-#include <variant>
 
 using pyvrp::search::BinaryMoveFilter;
 
@@ -207,22 +206,29 @@ void BinaryMoveFilter::init(Operators operators,
     masks_ = {};
     for (size_t idx = 0; idx != operators_.size(); ++idx)
     {
-        auto const move = operators_[idx]->description();
-        if (auto const *exchange = std::get_if<BinaryOperator::Exchange>(&move))
+        auto const [type, N, M] = operators_[idx]->description();
+        switch (type)
         {
-            auto const [N, M] = *exchange;
+        case BinaryOperator::MoveDescriptor::EXCHANGE:
             if (!N || M > N || N > MAX_EXCHANGE_SIZE)
                 return;
 
             masks_.maxSize = std::max(masks_.maxSize, N);
             masks_.exchanges[N][M].set(idx);
-        }
-        else if (std::holds_alternative<BinaryOperator::Tails>(move))
+            break;
+
+        case BinaryOperator::MoveDescriptor::TAILS:
             masks_.tails.set(idx);
-        else if (std::holds_alternative<BinaryOperator::Reload>(move))
+            break;
+
+        case BinaryOperator::MoveDescriptor::RELOAD:
             masks_.reloads.set(idx);
-        else
+            break;
+
+        case BinaryOperator::MoveDescriptor::OTHER:
             masks_.unbounded.set(idx);
+            break;
+        }
     }
 
     candidates_.resize(operators_.size());
@@ -305,6 +311,8 @@ BinaryMoveFilter::candidates(Route::Node const *uNode, Route::Node const *vNode)
 
     auto const *uRoute = uNode->route();
     auto const *vRoute = vNode->route();
+
+    // All moves we can bound require a planned U.
     if (!uRoute)
         return select(masks_.unbounded);
 

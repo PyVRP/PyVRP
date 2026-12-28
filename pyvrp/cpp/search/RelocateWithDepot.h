@@ -63,7 +63,10 @@ public:
 
     std::string name() const override;
 
-    MoveDescriptor description() const override { return Reload{}; }
+    MoveDescriptor description() const override
+    {
+        return {MoveDescriptor::RELOAD};
+    }
 
     static bool supports(ProblemData const &data);
 
