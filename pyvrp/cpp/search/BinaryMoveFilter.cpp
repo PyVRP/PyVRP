@@ -79,17 +79,21 @@ Cost Costs::delta(Visit const &from, Visit const &to) const
 }
 }  // namespace
 
-BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *uNode,
-                                                     Route::Node const *vNode,
-                                                     bool reprice)
+BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *U,
+                                                     Route::Node const *V)
 {
-    auto const *uRoute = uNode->route();
-    auto const *vRoute = vNode->route();
+    auto const *uRoute = U->route();
+    auto const *vRoute = V->route();
     auto const *routes = solution_->routes.data();
     auto const &uData = routeData_[std::distance(routes, uRoute)];
     auto const &vData = routeData_[std::distance(routes, vRoute)];
     if (uData.visits.empty() || vData.visits.empty())
         return operators_;
+
+    auto const reprice
+        = uRoute->profile() != vRoute->profile()
+          || uRoute->unitDistanceCost() != vRoute->unitDistanceCost()
+          || uRoute->unitDurationCost() != vRoute->unitDurationCost();
 
     // With only a common distance rate, the bound needs no durations.
     auto const distanceOnly = !reprice && uRoute->unitDurationCost() == 0
@@ -100,8 +104,8 @@ BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *uNode,
     Costs const uCosts{data, *uRoute, timeWarpPenalty};
     Costs const vCosts{data, *vRoute, timeWarpPenalty};
 
-    auto const *uVisits = &uData.visits[uNode->pos()];
-    auto const *vVisits = &vData.visits[vNode->pos()];
+    auto const *uVisits = &uData.visits[U->pos()];
+    auto const *vVisits = &vData.visits[V->pos()];
     auto const savings
         = uData.maxSavings + (uRoute == vRoute ? 0 : vData.maxSavings);
     auto const numUVisits = uRoute->numClients() + 2 * uRoute->numShipments();
@@ -116,9 +120,8 @@ BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *uNode,
 
     // Operators already check for overlap. Here we only need the
     // route boundaries and the start depot as an insertion point.
-    auto const maxU = uRoute->size() - uNode->pos() - 1;
-    auto const maxV
-        = vNode->isStartDepot() ? 0 : vRoute->size() - vNode->pos() - 1;
+    auto const maxU = uRoute->size() - U->pos() - 1;
+    auto const maxV = V->isStartDepot() ? 0 : vRoute->size() - V->pos() - 1;
 
     // Incoming arcs are shared across all block lengths.
     auto const insertCost = vCosts.delta(vVisits[0], uVisits[0]);
@@ -156,13 +159,13 @@ BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *uNode,
     }
 
     if (masks_.tails.any() && uRoute != vRoute
-        && uNode->trip() + 1 == uRoute->numTrips()
-        && vNode->trip() + 1 == vRoute->numTrips())
+        && U->trip() + 1 == uRoute->numTrips()
+        && V->trip() + 1 == vRoute->numTrips())
     {
         // The cut arcs suffice when the tails keep their price and both
         // routes stay in use with the same end depot.
         if (reprice || uRoute->endDepot() != vRoute->endDepot()
-            || (vNode->isStartDepot() && n(uNode)->isEndDepot())
+            || (V->isStartDepot() && n(U)->isEndDepot())
             || swapArcCost(uVisits, vVisits) < savings)
             mask |= masks_.tails;
     }
@@ -206,6 +209,8 @@ BinaryMoveFilter::Operators BinaryMoveFilter::select(Mask mask)
 
     return {candidates_.data(), count};
 }
+
+BinaryMoveFilter::BinaryMoveFilter(ProblemData const &data) : data(data) {}
 
 void BinaryMoveFilter::init(Operators operators,
                             Solution const &solution,
@@ -315,17 +320,17 @@ void BinaryMoveFilter::update(Route const &route)
         = cost - (route.distanceCost() + base + route.fixedVehicleCost());
 }
 
-BinaryMoveFilter::Operators
-BinaryMoveFilter::candidates(Route::Node const *uNode, Route::Node const *vNode)
+BinaryMoveFilter::Operators BinaryMoveFilter::candidates(Route::Node const *U,
+                                                         Route::Node const *V)
 {
-    assert(uNode->isClient() || uNode->isPickup());
-    assert(vNode->route());
+    assert(U->isClient() || U->isPickup());
+    assert(V->route());
 
     if (!solution_)
         return operators_;
 
-    auto const *uRoute = uNode->route();
-    auto const *vRoute = vNode->route();
+    auto const *uRoute = U->route();
+    auto const *vRoute = V->route();
 
     // All moves we can bound require a planned U.
     if (!uRoute)
@@ -334,24 +339,19 @@ BinaryMoveFilter::candidates(Route::Node const *uNode, Route::Node const *vNode)
     // A block cannot move between trips of the same route. Immediately
     // after its predecessor, a relocation does nothing and a swap has no gap.
     if (uRoute == vRoute
-        && (uNode->pos() == vNode->pos() + 1 || uNode->trip() != vNode->trip()))
+        && (U->pos() == V->pos() + 1 || U->trip() != V->trip()))
         return select(masks_.unbounded);
 
     if (uRoute->numShipments())
     {
         // A block cannot move separately from a shipment already on board.
-        auto const before = uNode->pos() - 1;
+        auto const before = U->pos() - 1;
         if (uRoute->numPickups(before) != uRoute->numDeliveries(before))
             return select(masks_.unbounded | masks_.reloads);
 
-        if (uNode->isPickup())
+        if (U->isPickup())
             return operators_;
     }
 
-    auto const reprice
-        = uRoute->profile() != vRoute->profile()
-          || uRoute->unitDistanceCost() != vRoute->unitDistanceCost()
-          || uRoute->unitDurationCost() != vRoute->unitDurationCost();
-
-    return filter(uNode, vNode, reprice);
+    return filter(U, V);
 }

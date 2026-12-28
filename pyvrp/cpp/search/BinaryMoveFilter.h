@@ -14,8 +14,9 @@
 namespace pyvrp::search
 {
 /**
- * Rules out binary moves using the arcs that change. The remaining
- * operators are evaluated in their usual order.
+ * Filter that quickly rules out binary operator moves that will never be able
+ * to improve (U, V) pairs. Only the non-rejected operators are returned as
+ * candidates.
  */
 class BinaryMoveFilter
 {
@@ -64,24 +65,25 @@ private:
     Solution const *solution_ = nullptr;  // null when filtering is disabled
     std::vector<RouteData> routeData_;
 
-    Operators
-    filter(Route::Node const *uNode, Route::Node const *vNode, bool reprice);
+    // Rules out non-improving operators for (U, V).
+    Operators filter(Route::Node const *U, Route::Node const *V);
 
+    // Returns the operators whose bits are set in the given mask.
     Operators select(Mask mask);
 
 public:
-    explicit BinaryMoveFilter(ProblemData const &data) : data(data) {}
+    explicit BinaryMoveFilter(ProblemData const &data);
 
     // Borrow the solution and the ordered operators for this search.
     void init(Operators operators,
               Solution const &solution,
               CostEvaluator const &costEvaluator);
 
+    // Update the tracked cost statistics for the updated route.
     void update(Route const &route);
 
-    // Returns candidates in search order. vNode must be planned. The result
-    // is valid until the next call.
-    Operators candidates(Route::Node const *uNode, Route::Node const *vNode);
+    // Returns candidate operators in search order.
+    Operators candidates(Route::Node const *U, Route::Node const *V);
 };
 }  // namespace pyvrp::search
 
