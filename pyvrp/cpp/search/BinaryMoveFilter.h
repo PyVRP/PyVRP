@@ -21,13 +21,13 @@ namespace pyvrp::search
 class BinaryMoveFilter
 {
 public:
-    struct Visit
+    struct Visit  // cached bounding information
     {
         size_t location;
-        Duration departure = 0;
+        Duration departure = 0;  // earliest possible departure
         Duration twLate = std::numeric_limits<Duration>::max();
         Duration service = 0;
-        Cost outgoingCost = 0;
+        Cost outgoingCost = 0;  // cost to current successor
     };
 
 private:
