@@ -20,10 +20,6 @@ namespace
 {
 using Visit = BinaryMoveFilter::Visit;
 
-// Departure plus travel time must fit in a Duration.
-Duration const MAX_DURATION
-    = std::numeric_limits<Duration>::max() / Duration(2);
-
 struct Costs
 {
     ProblemData const &data;
@@ -66,7 +62,12 @@ Cost Costs::totalCost(Visit const &from, Visit const &to) const
     auto const duration = durations(from.location, to.location);
     cost += route.unitDurationCost()
             * (static_cast<Cost>(duration) + static_cast<Cost>(from.service));
-    auto const arrival = from.departure + std::min(duration, MAX_DURATION);
+
+    // Departure plus travel time must fit in a Duration.
+    auto const arrival
+        = std::min(from.departure,
+                   std::numeric_limits<Duration>::max() - duration)
+          + duration;
     if (arrival > to.twLate)
         cost += timeWarpPenalty * static_cast<Cost>(arrival - to.twLate);
 
@@ -304,7 +305,8 @@ void BinaryMoveFilter::update(Route const &route)
         auto const early = node->isClient() ? data.client(node->idx()).twEarly
                                             : timing.startEarly();
         auto const departure
-            = std::min(early, MAX_DURATION - service) + service;
+            = std::min(early, std::numeric_limits<Duration>::max() - service)
+              + service;
         auto &from = info.visits[pos - 1];
         auto const &to = info.visits[pos];
         from = {at.front().location(), departure, timing.startLate(), service};
