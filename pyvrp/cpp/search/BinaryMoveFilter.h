@@ -50,7 +50,7 @@ private:
     struct RouteBounds
     {
         std::vector<Visit> visits;  // per route node
-        Cost maxSavings;            // of eliminating waiting and violations
+        Cost maxSavings;            // of removing all waiting and violations
 
         bool hasBounds() const;  // is filtering possible for this route?
     };
