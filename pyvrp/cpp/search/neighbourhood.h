@@ -13,10 +13,16 @@ namespace pyvrp::search
  * NeighbourhoodParams(
  *    weight_wait_time: float = 0.2,
  *    num_neighbours: int = 50,
- *    symmetric_proximity: bool = True,
  * )
  *
  * Configuration for calculating a granular neighbourhood.
+ *
+ * Proximity uses the cheaper feasible connection in either direction.
+ * A connection is feasible when its distance and duration in a routing
+ * profile are below :const:`~pyvrp.constants.MAX_VALUE` and the time windows
+ * permit travel. For tied shipments, we prefer the endpoint matching with
+ * the lowest maximum connection cost, considering both direct and crossed
+ * matches.
  *
  * Parameters
  * ----------
@@ -25,11 +31,9 @@ namespace pyvrp::search
  *     calculation. A large wait time indicates the clients are far apart
  *     in duration/time.
  * num_neighbours
- *     Number of activities in each granular neighbourhood. This parameter
- *     determines the size of the overall neighbourhood.
- * symmetric_proximity
- *     Whether to calculate a symmetric proximity matrix. This ensures edge
- *     :math:`(i, j)` is given the same weight as :math:`(j, i)`.
+ *     Maximum number of activities in each granular neighbourhood. A row can
+ *     be shorter when there are fewer reachable activities or members of a
+ *     mutually exclusive group tie in proximity.
  *
  * Raises
  * ------
@@ -40,11 +44,8 @@ struct NeighbourhoodParams
 {
     double const weightWaitTime;
     size_t const numNeighbours;
-    bool const symmetricProximity;
 
-    NeighbourhoodParams(double weightWaitTime = 0.2,
-                        size_t numNeighbours = 50,
-                        bool symmetricProximity = true);
+    NeighbourhoodParams(double weightWaitTime = 0.2, size_t numNeighbours = 50);
 
     bool operator==(NeighbourhoodParams const &other) const = default;
 };

@@ -6,6 +6,7 @@ import numpy as np
 _BUILD_TYPE: str
 
 TOL: float
+MAX_VALUE: int
 
 class ActivityType(Enum):
     CLIENT = 0
