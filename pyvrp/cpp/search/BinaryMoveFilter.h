@@ -36,22 +36,23 @@ private:
     using Operators = std::span<BinaryOperator *const>;
     using Mask = std::bitset<MAX_OPERATORS>;
 
-    // Bit positions follow the search order.
-    struct Masks
+    struct OperatorMasks
     {
         // Default exchanges move up to two visits. Relocations use M = 0.
         static constexpr size_t NUM_LENGTHS = 3;
+        std::array<std::array<Mask, NUM_LENGTHS>, NUM_LENGTHS> exchanges;
 
-        std::array<std::array<Mask, NUM_LENGTHS>, NUM_LENGTHS> exchanges{};
         Mask tails;
         Mask reloads;
         Mask unbounded;
     };
 
-    struct RouteData
+    struct RouteBounds
     {
-        std::vector<Visit> visits;  // empty if filtering is disabled
-        Cost maxSavings;
+        std::vector<Visit> visits;  // per route node
+        Cost maxSavings;            // of eliminating waiting and violations
+
+        bool hasBounds() const;  // is filtering possible for this route?
     };
 
     ProblemData const &data;
@@ -59,11 +60,11 @@ private:
     Operators operators_;
     std::vector<BinaryOperator *> candidates_;
 
-    Masks masks_;
+    OperatorMasks masks_;
     std::optional<CostEvaluator> costEvaluator_;
 
     Solution const *solution_ = nullptr;  // null when filtering is disabled
-    std::vector<RouteData> routeData_;
+    std::vector<RouteBounds> bounds_;
 
     // Rules out non-improving operators for (U, V).
     Operators filter(Route::Node const *U, Route::Node const *V);

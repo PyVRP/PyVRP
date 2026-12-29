@@ -71,6 +71,11 @@ Cost Costs::delta(Visit const &from, Visit const &to) const
 }
 }  // namespace
 
+bool BinaryMoveFilter::RouteBounds::hasBounds() const
+{
+    return !visits.empty();
+}
+
 BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *U,
                                                      Route::Node const *V)
 {
@@ -78,10 +83,10 @@ BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *U,
     auto const *vRoute = V->route();
 
     auto const *routes = solution_->routes.data();
-    auto const &uData = routeData_[std::distance(routes, uRoute)];
-    auto const &vData = routeData_[std::distance(routes, vRoute)];
+    auto const &uBounds = bounds_[std::distance(routes, uRoute)];
+    auto const &vBounds = bounds_[std::distance(routes, vRoute)];
 
-    if (uData.visits.empty() || vData.visits.empty())
+    if (!uBounds.hasBounds() || !vBounds.hasBounds())
         return operators_;
 
     // Can we reuse the cached costs of arcs that change vehicles?
@@ -93,98 +98,121 @@ BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *U,
     // With only a common distance rate, the bound needs no durations.
     auto const distanceOnly = useCache && uRoute->unitDurationCost() == 0
                               && uRoute->unitDistanceCost() != 0;
+
+    // And this only matters if there's a meaningful duration component.
     auto const timeWarpPenalty = distanceOnly || !data.hasTimeWindows()
                                      ? 0
                                      : costEvaluator_->twPenalty(1);
+
     Costs const uCosts{data, *uRoute, timeWarpPenalty};
     Costs const vCosts{data, *vRoute, timeWarpPenalty};
 
-    auto const *uVisits = &uData.visits[U->pos()];
-    auto const *vVisits = &vData.visits[V->pos()];
-    auto const savings
-        = uData.maxSavings + (uRoute == vRoute ? 0 : vData.maxSavings);
-    auto const numUVisits = uRoute->numClients() + 2 * uRoute->numShipments();
+    auto const *uVisits = &uBounds.visits[U->pos()];
+    auto const *vVisits = &vBounds.visits[V->pos()];
 
-    auto const swapArcCost = [&](Visit const *first, Visit const *second)
-    {
-        return uCosts.delta(first[0], second[1])
-               + vCosts.delta(second[0], first[1]);
-    };
+    auto const maxSavings = uRoute == vRoute          // maximum possible
+                                ? uBounds.maxSavings  // savings on both routes
+                                : uBounds.maxSavings + vBounds.maxSavings;
 
+    // Complete operator mask. We will populate this with the various filtered
+    // operators below, in order. The unbounded operators are always returned.
     auto mask = masks_.unbounded;
 
-    // Operators already check for overlap. Here we only need the
-    // route boundaries and the start depot as an insertion point.
-    auto const maxU = uRoute->size() - U->pos() - 1;
-    auto const maxV = V->isStartDepot() ? 0 : vRoute->size() - V->pos() - 1;
+    // Exchanges up to N, M < 3.
+    // Count from U or V up to the end depot. A start depot can only serve as
+    // an insertion point for a relocation.
+    auto const uTailLength = uRoute->size() - U->pos() - 1;
+    auto const vTailLength
+        = V->isStartDepot() ? 0 : vRoute->size() - V->pos() - 1;
 
-    // Incoming arcs are shared across all block lengths.
-    auto const insertCost = vCosts.delta(vVisits[0], uVisits[0]);
-    auto const swapInCost = maxV ? swapArcCost(uVisits - 1, vVisits - 1) : 0;
+    // Number of client and shipment visits on U's route.
+    auto const uSize = uRoute->numClients() + 2 * uRoute->numShipments();
 
-    // Extending either block transfers one more internal arc. Accumulate
-    // the change in price as we go.
+    // Relocate links V to U. Swap links each predecessor to the other
+    // block's first visit. These incoming arcs are independent of N and M.
+    auto const relocateIn = vCosts.delta(vVisits[0], uVisits[0]);
+    auto const exchangeIn = vTailLength != 0
+                                ? uCosts.delta(uVisits[-1], vVisits[0])
+                                      + vCosts.delta(vVisits[-1], uVisits[0])
+                                : 0;
+
+    // Both moves transfer U's block to V's vehicle. Each extension adds
+    // one internal arc whose cost may change.
     Cost uDelta = 0;
-    for (size_t N = 1; N <= std::min(maxU, Masks::NUM_LENGTHS - 1); ++N)
+    for (size_t N = 1; N <= uTailLength && N < masks_.exchanges.size(); ++N)
     {
         auto const &uLast = uVisits[N - 1];
         if (!useCache && N > 1)
             uDelta += vCosts.delta(uVisits[N - 2], uLast);
 
-        // Closing the gap may also save the vehicle's fixed cost.
+        // Relocate the N visits starting at U to just after V. Emptying
+        // U's route may also save the vehicle's fixed cost.
         auto const gap = uCosts.delta(uVisits[-1], uVisits[N]);
-        auto const insert = vCosts.delta(uLast, vVisits[1]);
-        auto const deltaCost = insertCost + gap + insert + uDelta;
-        if (N == numUVisits || deltaCost < savings)
+        auto const relocateOut = vCosts.delta(uLast, vVisits[1]);
+        auto const relocateDelta = relocateIn + gap + relocateOut + uDelta;
+        if (N == uSize || relocateDelta < maxSavings)
             mask |= masks_.exchanges[N][0];
 
+        // Swap the N visits starting at U with M visits starting at V.
         Cost vDelta = 0;
-        for (size_t M = 1; M <= std::min(maxV, N); ++M)
+        for (size_t M = 1; M <= std::min(vTailLength, N); ++M)
         {
             auto const &vLast = vVisits[M - 1];
             if (!useCache && M > 1)
                 vDelta += uCosts.delta(vVisits[M - 2], vLast);
 
-            // The last visits now travel on the opposite vehicles.
-            auto const swapOutCost = swapArcCost(&vLast, &uLast);
-            if (swapInCost + swapOutCost + (uDelta + vDelta) < savings)
+            // Connect each block's last visit to the other block's successor.
+            auto const exchangeOut = uCosts.delta(vLast, uVisits[N])
+                                     + vCosts.delta(uLast, vVisits[M]);
+            auto const exchangeDelta
+                = exchangeIn + exchangeOut + (uDelta + vDelta);
+            if (exchangeDelta < maxSavings)
                 mask |= masks_.exchanges[N][M];
         }
     }
 
+    // Tails. We need U and V to be in different routes, and on their route's
+    // last trips.
     if (masks_.tails.any() && uRoute != vRoute
         && U->trip() + 1 == uRoute->numTrips()
         && V->trip() + 1 == vRoute->numTrips())
     {
-        // The cut arcs suffice when the tails keep their price and both
-        // routes stay in use with the same end depot.
+        // We can bound the swap using just the arcs leaving U and V if
+        // both vehicles share the same routing profile, unit costs and
+        // end depot, and both routes remain in use.
         auto const sameEnd = uRoute->endDepot() == vRoute->endDepot();
         auto const emptiesV = V->isStartDepot() && n(U)->isEndDepot();
         if (!useCache || !sameEnd || emptiesV
-            || swapArcCost(uVisits, vVisits) < savings)
+            || uCosts.delta(uVisits[0], vVisits[1])
+                       + vCosts.delta(vVisits[0], uVisits[1])
+                   < maxSavings)
             mask |= masks_.tails;
     }
 
-    // Removing the only visit may also save the vehicle's fixed cost.
-    if (numUVisits == 1)
-        mask |= masks_.reloads;
-    else if (masks_.reloads.any() && vRoute->numTrips() < vRoute->maxTrips())
+    // Reloads. Only when V's route can do more trips.
+    if (masks_.reloads.any() && vRoute->numTrips() < vRoute->maxTrips())
     {
-        // Close the gap at U and try each reload depot before and after U.
-        auto const &uVisit = uVisits[0];
-        auto const &from = vVisits[0];
-        auto const &to = vVisits[1];
-        auto const gap = uCosts.delta(uVisits[-1], uVisits[1]);
-        auto const insert = vCosts.delta(uVisit, to);
+        auto const &uVisit = uVisits[0];  // U
+        auto const &from = vVisits[0];    // V
+        auto const &to = vVisits[1];      // n(V)
+
+        auto const remove = uCosts.delta(uVisits[-1], uVisits[1]);
+        auto const relocateOut = vCosts.delta(uVisit, to);  // U -> n(V)
+
         auto const &vehType = data.vehicleType(vRoute->vehicleType());
         for (auto const depot : vehType.reloadDepots)
         {
             Visit const reload{data.depot(depot).location};
-            auto const before
-                = vCosts.delta(from, reload) + vCosts(reload, uVisit) + insert;
-            auto const after = insertCost + vCosts.delta(uVisit, reload)
-                               + vCosts(reload, to);
-            if (gap + before < savings || gap + after < savings)
+            auto const before = vCosts.delta(from, reload)  // depot before U
+                                + vCosts(reload, uVisit) + relocateOut;
+
+            auto const after = relocateIn + vCosts.delta(uVisit, reload)
+                               + vCosts(reload, to);  // depot after U
+
+            // Removing U's only visit may save the vehicle's fixed cost.
+            // Otherwise the move must potentially be improving.
+            if (uSize == 1 || remove + before < maxSavings
+                || remove + after < maxSavings)
             {
                 mask |= masks_.reloads;
                 break;
@@ -255,10 +283,10 @@ void BinaryMoveFilter::init(Operators operators,
     if (!costEvaluator_ && data.numClients() != 0
         && std::ranges::min(data.distanceMatrices() | std::views::join) >= 0
         && std::ranges::min(data.durationMatrices() | std::views::join) >= 0)
-        routeData_.resize(data.numVehicles());
+        bounds_.resize(data.numVehicles());
 
     costEvaluator_ = costEvaluator;
-    if (data.numClients() != 0 && routeData_.empty())
+    if (data.numClients() != 0 && bounds_.empty())
         return;
 
     solution_ = &solution;
@@ -268,18 +296,18 @@ void BinaryMoveFilter::init(Operators operators,
 
 void BinaryMoveFilter::update(Route const &route)
 {
-    if (!solution_ || routeData_.empty())
+    if (!solution_ || bounds_.empty())
         return;
 
     auto const idx = std::distance(solution_->routes.data(), &route);
-    auto &info = routeData_[idx];
+    auto &bounds = bounds_[idx];
 
     // Empty routes cost zero even when the depot-to-depot arc is expensive.
     // Negative fixed costs can also offset large travel costs. In both
     // cases, cancellation in the bound can hide an improving move.
     if (route.empty() || route.fixedVehicleCost() < 0)
     {
-        info.visits.clear();
+        bounds.visits.clear();
         return;
     }
 
@@ -288,8 +316,8 @@ void BinaryMoveFilter::update(Route const &route)
     Costs const prices{data, route};
     Duration duration = 0;
     auto const &end = data.depot(route.endDepot());
-    info.visits.resize(route.size());
-    info.visits.back() = {end.location, 0, end.twLate};
+    bounds.visits.resize(route.size());
+    bounds.visits.back() = {end.location, 0, end.twLate};
     for (size_t pos = route.size() - 1; pos > 0; --pos)
     {
         auto const *node = route[pos - 1];
@@ -304,8 +332,8 @@ void BinaryMoveFilter::update(Route const &route)
         auto const departure
             = std::min(early, std::numeric_limits<Duration>::max() - service)
               + service;
-        auto &from = info.visits[pos - 1];
-        auto const &to = info.visits[pos];
+        auto &from = bounds.visits[pos - 1];
+        auto const &to = bounds.visits[pos];
         from = {at.front().location(), departure, timing.startLate(), service};
         from.outgoingCost = prices(from, to);
         if (route.unitDurationCost() != 0)
@@ -315,7 +343,7 @@ void BinaryMoveFilter::update(Route const &route)
     // At best we save all waiting time, overtime and penalties.
     auto const cost = costEvaluator_->penalisedCost(route);
     auto const base = route.unitDurationCost() * static_cast<Cost>(duration);
-    info.maxSavings
+    bounds.maxSavings
         = cost - (route.distanceCost() + base + route.fixedVehicleCost());
 }
 
