@@ -171,9 +171,9 @@ BinaryMoveFilter::Operators BinaryMoveFilter::filter(Route::Node const *U,
         }
     }
 
-    // Tails. We need U and V to be in different routes, and on their route's
-    // last trips.
-    if (masks_.tails.any() && uRoute != vRoute
+    // Tails. Both routes are non-empty, tail swaps are symmetric, so we need
+    // to consider each pair of tails only once.
+    if (masks_.tails.any() && uRoute < vRoute
         && U->trip() + 1 == uRoute->numTrips()
         && V->trip() + 1 == vRoute->numTrips())
     {
