@@ -94,7 +94,32 @@ public:
 };
 
 using UnaryOperator = LocalSearchOperator<Route::Node *>;
-using BinaryOperator = LocalSearchOperator<Route::Node *, Route::Node *>;
+
+class BinaryOperator : public LocalSearchOperator<Route::Node *, Route::Node *>
+{
+public:
+    using LocalSearchOperator::LocalSearchOperator;
+
+    struct MoveDescriptor
+    {
+        enum
+        {
+            EXCHANGE,  // (N, M)-exchange, including swap and relocate
+            TAILS,     // exchange the tails after U and V
+            RELOAD,    // insert U and a reload depot after V, in either order
+            OTHER,
+        } type;
+
+        size_t N = 0;  // fields are used to describe (N, M)-exchange moves
+        size_t M = 0;
+    };
+
+    // Describes how the operator changes the routes at U and V.
+    virtual MoveDescriptor description() const
+    {
+        return {MoveDescriptor::OTHER};
+    }
+};
 }  // namespace pyvrp::search
 
 #endif  // PYVRP_SEARCH_LOCALSEARCHOPERATOR_H

@@ -40,6 +40,7 @@ pyvrp::Solution LocalSearch::operator()(pyvrp::Solution const &solution,
     else
         perturbationManager_.perturb(solution_, searchSpace_, costEvaluator);
 
+    filter_.init(binaryOps_, solution_, costEvaluator);
     search(costEvaluator);
 
     [[maybe_unused]] auto const stats = statistics();
@@ -192,7 +193,7 @@ bool LocalSearch::applyBinaryOps(Route::Node *U,
                                  Route::Node *V,
                                  CostEvaluator const &costEvaluator)
 {
-    for (auto *op : binaryOps_)
+    for (auto *op : filter_.candidates(U, V))
     {
         auto const [deltaCost, shouldApply] = op->evaluate(U, V, costEvaluator);
         if (shouldApply)
@@ -331,6 +332,8 @@ void LocalSearch::update(Route *U, Route *V)
             op->update(route);       // and rely on this call to keep those
         for (auto *op : binaryOps_)  // caches in sync.
             op->update(route);
+
+        filter_.update(*route);
     };
 
     if (U)
@@ -396,6 +399,7 @@ LocalSearch::LocalSearch(ProblemData const &data,
       solution_(data),
       searchSpace_(data, neighbours),
       perturbationManager_(perturbationManager),
+      filter_(data),
       lastTest_(data.numClients() + data.numShipments()),
       lastUpdate_(data.numVehicles())
 {

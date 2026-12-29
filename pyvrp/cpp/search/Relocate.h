@@ -43,6 +43,11 @@ public:
 
     std::string name() const override;
 
+    MoveDescriptor description() const override
+    {
+        return {MoveDescriptor::EXCHANGE, N, 0};
+    }
+
     static bool supports(ProblemData const &data);
 
     void update(Route const *route) override;

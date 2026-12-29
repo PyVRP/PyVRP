@@ -78,6 +78,7 @@ libpyvrp = static_library(
 libsearch = static_library(
     'search',
     [
+        SRC_DIR / 'search' / 'BinaryMoveFilter.cpp',
         SRC_DIR / 'search' / 'InsertOptionalClient.cpp',
         SRC_DIR / 'search' / 'InsertOptionalShipment.cpp',
         SRC_DIR / 'search' / 'LocalSearch.cpp',
