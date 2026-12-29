@@ -253,30 +253,30 @@ class IteratedLocalSearch:
 
                 callbacks.on_best(best)
 
-            cand_cost = cost_eval.penalised_cost(cand)
-            curr_cost = cost_eval.penalised_cost(curr)
-
-            # We use either the initial cost or the current cost value from
-            # some iterations ago to determine whether to accept the candidate
-            # solution, if available.
-            late_cost = cost_eval.penalised_cost(self._init)
-            if (late := history.peek()) is not None:
-                late_cost = cost_eval.penalised_cost(late)
-
-            # Late-acceptance hill climbing of Burke and Bykov (2017). We use
-            # both enhancements of section 4.2:
-            # 1. We accept also when the candidate improves over the current
-            #    solution;
-            if cand_cost < late_cost - TOL or cand_cost < curr_cost - TOL:
+            if (late := history.peek()) is None:
+                # While the history is still filling (at start or after a
+                # restart), accept every candidate unconditionally.
                 curr = cand
-                curr_cost = cand_cost
-
-            # 2. We update the history only when the current solution is better
-            #    than the one already in the history.
-            if curr_cost < late_cost - TOL or late is None:
                 history.append(curr)
             else:
-                history.skip()
+                cand_cost = cost_eval.penalised_cost(cand)
+                curr_cost = cost_eval.penalised_cost(curr)
+                late_cost = cost_eval.penalised_cost(late)
+
+                # Late-acceptance hill climbing of Burke and Bykov (2017). We
+                # use both enhancements of section 4.2:
+                # 1. We accept also when the candidate improves over the
+                #    current solution;
+                if cand_cost < late_cost - TOL or cand_cost < curr_cost - TOL:
+                    curr = cand
+                    curr_cost = cand_cost
+
+                # 2. We update the history only when the current solution is
+                #    better than the one already in the history.
+                if curr_cost < late_cost - TOL:
+                    history.append(curr)
+                else:
+                    history.skip()
 
             stats.collect(curr, cand, best, cost_eval)
             print_progress.iteration(stats)

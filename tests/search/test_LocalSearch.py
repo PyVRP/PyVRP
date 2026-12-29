@@ -29,6 +29,7 @@ from pyvrp.search import (
     RemoveOptionalClient,
     ReplaceGroup,
     Swap11,
+    Swap22,
     compute_neighbours,
 )
 from pyvrp.search._search import LocalSearch as cpp_LocalSearch
@@ -752,7 +753,7 @@ def test_debug_operator_logs(prize_collecting, caplog):
         (0, "Applying local search (exhaustive=true)."),
         (2, "Applying operator Relocate1 to U=9 and V=32 (delta=-319)."),
         (-2, "Entering search loop (step=3)."),
-        (-1, "Completed local search: improving=74, updates=74, moves=5794."),
+        (-1, "Completed local search: improving=74, updates=74, moves=3484."),
     ]
 
     for idx, exp_msg in expected:
@@ -796,3 +797,65 @@ def test_shipment_improves_over_random(small_shipments):
     improved_cost = cost_eval.penalised_cost(improved)
     rnd_cost = cost_eval.penalised_cost(rnd_sol)
     assert_(improved_cost < rnd_cost)
+
+
+def test_reversal_after_lowering_time_warp_penalty(ok_small):
+    """
+    Tests that the same search finds a shorter route when there are no time
+    warp penalties.
+    """
+    data = ok_small.replace(
+        clients=[ok_small.client(0), ok_small.client(2)],
+        vehicle_types=[ok_small.vehicle_type(0).replace(unit_duration_cost=1)],
+    )
+
+    neighbours = compute_neighbours(data)
+    ls = cpp_LocalSearch(data, neighbours, PerturbationManager(data))
+    ls.add_operator(Relocate1(data))
+    ls.add_operator(Swap11(data))
+
+    fwd_sol = Solution(data, [[1, 0]])  # forward
+    rev_sol = Solution(data, [[0, 1]])  # reverse
+
+    # Forward solution is slightly more expensive but does not incur time warp,
+    # while the reverse solution does.
+    assert_equal(fwd_sol.distance(), rev_sol.distance() + 56)
+    assert_equal(fwd_sol.duration(), rev_sol.duration() + 56)
+    assert_equal(fwd_sol.time_warp(), 0)
+    assert_equal(rev_sol.time_warp(), 2_087)
+
+    # LS returns the forward solution when there are time warp penalties.
+    has_tw_penalty = CostEvaluator([0], 1, 0)
+    assert_equal(ls(fwd_sol, has_tw_penalty, exhaustive=True), fwd_sol)
+
+    # But when there are not, the reverse solution is cheaper since time warp
+    # is unpriced.
+    no_tw_penalty = CostEvaluator([0], 0, 0)
+    improved = ls(fwd_sol, no_tw_penalty, exhaustive=True)
+    assert_equal(improved, rev_sol)
+
+
+def test_first_improving_swap(ok_small_two_profiles):
+    """
+    Tests that local search applies the first improving swap, even when another
+    swap move may save more.
+    """
+    data = ok_small_two_profiles
+    neighbours = {Activity(f"C{idx}"): [] for idx in range(data.num_clients)}
+    neighbours[Activity("C0")] = [Activity("C3")]
+
+    ls = cpp_LocalSearch(data, neighbours, PerturbationManager(data))
+    ls.add_operator(Swap22(data))
+    ls.add_operator(Swap11(data))
+
+    # Swap22 moves C0 and C1 to the cheaper vehicle. Swapping just C0 and C3
+    # saves more, but local search tries and applies Swap22 first.
+    sol = Solution(data, [Route(data, [3, 2], 0), Route(data, [0, 1], 1)])
+    swap22 = Solution(data, [Route(data, [0, 1], 0), Route(data, [3, 2], 1)])
+    swap11 = Solution(data, [Route(data, [0, 2], 0), Route(data, [3, 1], 1)])
+    assert_(swap11.distance() < swap22.distance() < sol.distance())
+
+    # After Swap22, the Swap11 state can no longer be reached due to
+    # neighbourhood restrictions.
+    improved = ls(sol, CostEvaluator([0], 0, 0), exhaustive=True)
+    assert_equal(improved, swap22)

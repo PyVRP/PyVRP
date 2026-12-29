@@ -1,6 +1,7 @@
 #ifndef PYVRP_PROBLEMDATA_H
 #define PYVRP_PROBLEMDATA_H
 
+#include "Activity.h"
 #include "Client.h"
 #include "Depot.h"
 #include "Location.h"
@@ -10,6 +11,7 @@
 #include "Shipment.h"
 #include "VehicleType.h"
 
+#include <array>
 #include <cassert>
 #include <vector>
 
@@ -75,6 +77,11 @@ class ProblemData
     std::vector<VehicleType> const vehicleTypes_;  // Vehicle type information
     std::vector<MutuallyExclusiveGroup> const groups_;  // Group information
     std::vector<Shipment> const shipments_;             // Shipment information
+
+    // Activity index offsets, used to map activities to unique indices and
+    // back. Clients start at zero, followed by pickups, deliveries, and
+    // depots.
+    std::array<size_t, 4> const activityOffsets_;
 
     size_t const numVehicles_;
     size_t const numLoadDimensions_;
@@ -189,6 +196,19 @@ public:
     [[nodiscard]] inline Shipment const &shipment(size_t shipment) const;
 
     /**
+     * It is sometimes helpful to map activities to a unique, linear index.
+     * This helper can be used to obtain such an index. See also
+     * ``idx2activity`` for the inverse operation.
+     */
+    [[nodiscard]] inline size_t activity2idx(Activity const &activity) const;
+
+    /**
+     * This helper may be used to map an activity index back to an activity.
+     * See also ``activity2idx`` for the inverse operation.
+     */
+    [[nodiscard]] inline Activity idx2activity(size_t idx) const;
+
+    /**
      * Returns vehicle type data for the given vehicle type.
      *
      * Parameters
@@ -265,7 +285,7 @@ public:
     /**
      * Number of shipments in this problem instance.
      */
-    [[nodiscard]] size_t numShipments() const;
+    [[nodiscard]] inline size_t numShipments() const;
 
     /**
      * Number of vehicle types in this problem instance.
@@ -355,6 +375,29 @@ Shipment const &ProblemData::shipment(size_t shipment) const
     return shipments_[shipment];
 }
 
+size_t ProblemData::activity2idx(Activity const &activity) const
+{
+    return activityOffsets_[static_cast<size_t>(activity.type())]
+           + activity.idx();
+}
+
+Activity ProblemData::idx2activity(size_t idx) const
+{
+    auto const &[depots, clients, pickups, deliveries] = activityOffsets_;
+    assert(idx < depots + numDepots());
+
+    if (idx < pickups)
+        return {Activity::ActivityType::CLIENT, idx};
+
+    if (idx < deliveries)
+        return {Activity::ActivityType::PICKUP, idx - pickups};
+
+    if (idx < depots)
+        return {Activity::ActivityType::DELIVERY, idx - deliveries};
+
+    return {Activity::ActivityType::DEPOT, idx - depots};
+}
+
 Matrix<Distance> const &ProblemData::distanceMatrix(size_t profile) const
 {
     assert(profile < dists_.size());
@@ -368,6 +411,8 @@ Matrix<Duration> const &ProblemData::durationMatrix(size_t profile) const
 }
 
 bool ProblemData::hasTimeWindows() const { return hasTimeWindows_; }
+
+size_t ProblemData::numShipments() const { return shipments_.size(); }
 }  // namespace pyvrp
 
 #endif  // PYVRP_PROBLEMDATA_H

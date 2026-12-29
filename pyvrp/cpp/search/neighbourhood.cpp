@@ -284,28 +284,17 @@ std::unordered_map<Activity, std::vector<Activity>>
 Neighbourhood::neighbours() const
 {
     auto const prox = select();
-    auto const numClients = data_.numClients();
-    auto const numShipments = data_.numShipments();
-
-    std::vector<Activity> activities;
-    activities.reserve(numClients + 2 * numShipments);
-    for (size_t client = 0; client < numClients; ++client)
-        activities.emplace_back(Activity::ActivityType::CLIENT, client);
-    for (size_t shipment = 0; shipment < numShipments; ++shipment)
-        activities.emplace_back(Activity::ActivityType::PICKUP, shipment);
-    for (size_t shipment = 0; shipment < numShipments; ++shipment)
-        activities.emplace_back(Activity::ActivityType::DELIVERY, shipment);
 
     std::unordered_map<Activity, std::vector<Activity>> neighbours;
     neighbours.reserve(prox.size());
 
     for (size_t idx = 0; idx != prox.size(); ++idx)
     {
-        auto &neighbourhood = neighbours[activities[idx]];
+        auto &neighbourhood = neighbours[data_.idx2activity(idx)];
         neighbourhood.reserve(prox[idx].size());
 
         for (auto const &candidate : prox[idx])
-            neighbourhood.push_back(activities[candidate.target]);
+            neighbourhood.push_back(data_.idx2activity(candidate.target));
     }
 
     return neighbours;

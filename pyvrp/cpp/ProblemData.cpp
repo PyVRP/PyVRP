@@ -98,8 +98,6 @@ size_t ProblemData::numGroups() const { return groups_.size(); }
 
 size_t ProblemData::numLocations() const { return locations_.size(); }
 
-size_t ProblemData::numShipments() const { return shipments_.size(); }
-
 size_t ProblemData::numVehicleTypes() const { return vehicleTypes_.size(); }
 
 size_t ProblemData::numVehicles() const { return numVehicles_; }
@@ -310,6 +308,10 @@ ProblemData::ProblemData(std::vector<Location> locations,
       vehicleTypes_(std::move(vehicleTypes)),
       groups_(std::move(groups)),
       shipments_(std::move(shipments)),
+      activityOffsets_{numClients() + 2 * numShipments(),
+                       0,
+                       numClients(),
+                       numClients() + numShipments()},
       numVehicles_(std::accumulate(vehicleTypes_.begin(),
                                    vehicleTypes_.end(),
                                    0,

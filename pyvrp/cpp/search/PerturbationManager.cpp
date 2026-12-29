@@ -120,9 +120,7 @@ void PerturbationManager::perturb(Solution &solution,
     auto const group = [&](Route::Node *node)  // group nodes by their route
     {
         assert(node && (node->isClient() || node->isPickup()));
-        auto const idx = node->isClient()
-                             ? node->idx()
-                             : solution.clients.size() + node->idx();
+        auto const idx = data_.activity2idx(node->activity());
 
         // This node has already been touched by a previous iteration, so
         // we skip it here.

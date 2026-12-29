@@ -186,6 +186,58 @@ def test_ils_acceptance_behaviour(ok_small):
     assert_allclose(data[4].best_cost, 9_240)
 
 
+def test_ils_accepts_while_history_fills_from_good_or_incomplete_init(
+    ok_small,
+):
+    """
+    Tests that ILS accepts candidates while the history buffer is filling, even
+    when the initial solution has lower penalised cost than the candidates
+    (e.g., an optimal warm start or an incomplete solution).
+    """
+    # Optimal feasible warm start (cost 9240), followed by worse candidates.
+    init = Solution(ok_small, [[0, 3], [1, 2]])  # 9240
+    sols = [
+        Solution(ok_small, [[0, 1], [3, 2]]),  # 9868
+        Solution(ok_small, [[0, 1], [2, 3]]),  # 9725
+        Solution(ok_small, [[0, 1], [3, 2]]),  # 9868 (rejected once full)
+    ]
+
+    ils = IteratedLocalSearch(
+        ok_small,
+        PenaltyManager(initial_penalties=([20], 6, 6)),
+        lambda *_, **kws: sols.pop(0),
+        init,
+        IteratedLocalSearchParams(history_length=2, exhaustive_on_best=False),
+    )
+
+    res = ils.run(stop=MaxIterations(len(sols)))
+    data = res.stats.data
+
+    # First two candidates fill the history and are accepted unconditionally,
+    # even though both are worse than init. The third is compared against the
+    # first (9868) and current (9725) and is therefore rejected.
+    assert_allclose([d.current_cost for d in data], [9_868, 9_725, 9_725])
+    assert_allclose([d.best_cost for d in data], [9_240, 9_240, 9_240])
+
+    # Incomplete initial solution (empty routes, penalised cost 0). The search
+    # produces a complete solution (cost 9725) which must be accepted so curr
+    # does not remain stuck at the incomplete initial solution.
+    incomplete = Solution(ok_small, [])
+    complete = Solution(ok_small, [[0, 1], [2, 3]])  # 9725
+
+    ils = IteratedLocalSearch(
+        ok_small,
+        PenaltyManager(initial_penalties=([20], 6, 6)),
+        lambda *_, **kws: complete,
+        incomplete,
+        IteratedLocalSearchParams(history_length=2, exhaustive_on_best=False),
+    )
+
+    res = ils.run(stop=MaxIterations(2))
+    assert_allclose([d.current_cost for d in res.stats.data], [9_725, 9_725])
+    assert_equal(res.best, complete)
+
+
 def test_restart(ok_small):
     """
     Tests that restarting clears the history of recent solutions and starts

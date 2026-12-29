@@ -1,4 +1,4 @@
-from typing import Iterator, overload
+from typing import Annotated, Iterator, overload
 
 import pyvrp
 from pyvrp._pyvrp import (
@@ -156,7 +156,7 @@ class LocalSearch:
 
 class Solution:
     clients: list[Node]
-    shipments: list[tuple[Node, Node]]
+    shipments: list[Annotated[list[Node], 2]]
     routes: list[Route]
     def __init__(self, data: ProblemData) -> None: ...
     def load(self, solution: pyvrp.Solution) -> None: ...

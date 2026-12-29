@@ -145,8 +145,8 @@ Solution::Solution(ProblemData const &data) : data_(data)
 
     shipments.reserve(data.numShipments());
     for (size_t shipment = 0; shipment != data.numShipments(); ++shipment)
-        shipments.push_back({{Activity::ActivityType::PICKUP, shipment},
-                             {Activity::ActivityType::DELIVERY, shipment}});
+        shipments.push_back({{{Activity::ActivityType::PICKUP, shipment},
+                              {Activity::ActivityType::DELIVERY, shipment}}});
 
     routes.reserve(data.numVehicles());
     for (size_t vehType = 0; vehType != data.numVehicleTypes(); ++vehType)
@@ -331,6 +331,8 @@ bool Solution::insert(Route::Node *pickup,
     assert(!pickup->route() && !delivery->route());
 
     auto const &shipment = data_.shipment(pickup->idx());
+    PickupSegment const pickupSegment = {data_, pickup->idx()};
+    DeliverySegment const deliverySegment = {data_, delivery->idx()};
 
     Route::Node *pickupAfter = routes[0][0];  // fallback option
     size_t deliveryPos = 1;
@@ -353,8 +355,8 @@ bool Solution::insert(Route::Node *pickup,
             costEvaluator.deltaCost<true>(
                 deltaCost,  // delivery directly after pickup
                 Route::Proposal(route->before(V->pos()),
-                                PickupSegment(data_, pickup->idx()),
-                                DeliverySegment(data_, delivery->idx()),
+                                pickupSegment,
+                                deliverySegment,
                                 route->after(V->pos() + 1)));
 
             if (deltaCost < bestCost)
@@ -372,9 +374,9 @@ bool Solution::insert(Route::Node *pickup,
                 costEvaluator.deltaCost<true>(
                     deltaCost,
                     Route::Proposal(route->before(V->pos()),
-                                    PickupSegment(data_, pickup->idx()),
+                                    pickupSegment,
                                     between,
-                                    DeliverySegment(data_, delivery->idx()),
+                                    deliverySegment,
                                     route->after(node->pos() + 1)));
 
                 if (deltaCost < bestCost)
@@ -400,12 +402,11 @@ bool Solution::insert(Route::Node *pickup,
             continue;
 
         Cost deltaCost = -shipment.prize;
-        costEvaluator.deltaCost<true>(
-            deltaCost,
-            Route::Proposal(empty->before(0),
-                            PickupSegment(data_, pickup->idx()),
-                            DeliverySegment(data_, delivery->idx()),
-                            empty->after(1)));
+        costEvaluator.deltaCost<true>(deltaCost,
+                                      Route::Proposal(empty->before(0),
+                                                      pickupSegment,
+                                                      deliverySegment,
+                                                      empty->after(1)));
 
         if (deltaCost < bestCost)
         {
@@ -446,7 +447,7 @@ pyvrp::Cost pyvrp::CostEvaluator::penalisedCost(
             cost += data.client(idx).prize;
 
     for (size_t idx = 0; idx != data.numShipments(); ++idx)
-        if (!solution.shipments[idx].first.route())
+        if (!solution.shipments[idx][0].route())
             cost += data.shipment(idx).prize;
 
     for (auto const &route : solution.routes)
