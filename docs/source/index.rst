@@ -53,6 +53,7 @@ Contents
    notebooks/profiles
    notebooks/optional_clients
    notebooks/mutually_exclusive_groups
+   notebooks/dublin_guinness
    notebooks/reloading
    notebooks/shipments
 
